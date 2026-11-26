@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>git-lanes demo: a synthetic shop monorepo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="generator" content="git-lanes">
+<style>
+/* Layout: header band, sticky toolbar, then one of three views (timeline with folder rails, lane cards, tag table). */
+:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --sunk: #eef0ec;
+  --fg: #1d2421;
+  --muted: #5d6862;
+  --faint: #8b958f;
+  --line: #d9ddd8;
+  --accent: #116a5c;
+  --accent-fg: #ffffff;
+  --warn: #9a5b00;
+  --warn-bg: #fff4e0;
+  --local: #8a3ffc;
+  --add: #1a7f37;
+  --mod: #9a6700;
+  --del: #cf222e;
+  --ren: #0a5ad1;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --rail-w: 22px;
+  --row-h: 34px;
+  --l0: #0f7b6c; --l1: #c2410c; --l2: #2563eb; --l3: #a21caf; --l4: #4d7c0f;
+  --l5: #b45309; --l6: #0e7490; --l7: #be123c; --l8: #6d28d9; --l9: #57534e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121614; --surface: #181d1a; --sunk: #1f2522; --fg: #e5ebe7; --muted: #a3ada7; --faint: #77817b;
+    --line: #2c3430; --accent: #4fd1b5; --accent-fg: #0b1a16; --warn: #f0b45a; --warn-bg: #2b2112;
+    --local: #b794ff; --add: #57c27a; --mod: #d9a33a; --del: #ff7b7b; --ren: #6aa8ff;
+    --l0: #3cc8b0; --l1: #fb8c55; --l2: #6ea0ff; --l3: #e27ae8; --l4: #9bd055;
+    --l5: #f2b14d; --l6: #4fc3dd; --l7: #ff7a96; --l8: #a98bff; --l9: #b8b0a8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121614; --surface: #181d1a; --sunk: #1f2522; --fg: #e5ebe7; --muted: #a3ada7; --faint: #77817b;
+  --line: #2c3430; --accent: #4fd1b5; --accent-fg: #0b1a16; --warn: #f0b45a; --warn-bg: #2b2112;
+  --local: #b794ff; --add: #57c27a; --mod: #d9a33a; --del: #ff7b7b; --ren: #6aa8ff;
+  --l0: #3cc8b0; --l1: #fb8c55; --l2: #6ea0ff; --l3: #e27ae8; --l4: #9bd055;
+  --l5: #f2b14d; --l6: #4fc3dd; --l7: #ff7a96; --l8: #a98bff; --l9: #b8b0a8;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--fg); }
+body { margin: 0; font: 14px/1.45 var(--font-ui); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.mono { font-family: var(--font-mono); font-size: 12.5px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* header */
+header.top { background: var(--surface); border-bottom: 1px solid var(--line); }
+header.top .wrap { padding-block: 22px 18px; display: grid; gap: 12px; }
+.title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; justify-content: space-between; }
+h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; text-wrap: balance; }
+.desc { margin: 0; color: var(--muted); max-width: 72ch; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 13px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; background: var(--sunk); color: var(--fg); font-size: 12.5px; white-space: nowrap; }
+.chip.ok { border-color: color-mix(in srgb, var(--add) 45%, var(--line)); }
+.chip.ahead { border-color: color-mix(in srgb, var(--local) 55%, var(--line)); }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+.theme-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 12.5px; color: var(--muted); }
+
+/* toolbar */
+.toolbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.toolbar .wrap { padding-block: 10px; display: grid; gap: 8px; }
+.tool-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--surface); }
+.tabs a { padding: 5px 12px; color: var(--muted); text-decoration: none; font-weight: 550; font-size: 13px; }
+.tabs a[aria-current="page"] { background: var(--accent); color: var(--accent-fg); }
+.search { flex: 1 1 220px; min-width: 0; max-width: 360px; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 6px 10px; color: var(--fg); font: inherit; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
+.toggle input { accent-color: var(--accent); }
+.lanes-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.lane-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 10px 2px 6px; cursor: pointer; font-size: 12.5px; max-width: 100%; }
+.lane-chip .sw { width: 10px; height: 10px; border-radius: 50%; background: var(--lc); flex: none; }
+.lane-chip[aria-pressed="false"] { opacity: .45; }
+.lane-chip[aria-pressed="false"] .sw { background: transparent; border: 1.5px solid var(--lc); }
+.lane-chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-chip .ct { color: var(--faint); font-variant-numeric: tabular-nums; }
+.linkish { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 2px 4px; font-size: 12.5px; }
+
+main .wrap { padding-block: 16px 40px; }
+.note-box { background: var(--warn-bg); color: var(--fg); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+.note-box summary { cursor: pointer; color: var(--warn); font-weight: 600; }
+.empty { color: var(--muted); padding: 24px 0; }
+
+/* timeline */
+/* the table scrolls inside its own box, so the lane labels stay in view at the top */
+.tl-scroll { overflow: auto; max-height: calc(100vh - 150px); min-height: 240px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.tl { display: grid; min-width: 100%; width: max-content; }
+.tl-head, .tl-row { display: grid; grid-template-columns: var(--rails) 132px 74px minmax(260px, 1fr); align-items: stretch; }
+.tl-head { position: sticky; top: 0; z-index: 2; background: var(--sunk); border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.tl-head > div { padding: 8px 8px; }
+.rails { display: grid; grid-auto-flow: column; grid-auto-columns: var(--rail-w); padding-left: 8px; }
+.tl-head .rails { padding-block: 0; align-items: end; }
+.rail-label { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 10.5px; color: var(--lc); max-height: 120px; overflow: hidden; text-overflow: ellipsis; padding: 6px 0; text-transform: none; letter-spacing: 0; font-weight: 600; justify-self: center; }
+.tl-row { min-height: var(--row-h); border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); cursor: pointer; }
+.tl-row:hover { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.tl-row[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.cell { position: relative; }
+.cell.u::before, .cell.d::after { content: ""; position: absolute; left: 50%; width: 2px; margin-left: -1px; background: var(--lc); opacity: .55; }
+.cell.u::before { top: 0; height: 50%; }
+.cell.d::after { top: 50%; bottom: 0; }
+.node { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 0 2px var(--surface); z-index: 1; }
+.node.m { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
+.node.l { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+.node.merge { border-radius: 3px; transform: rotate(45deg); }
+.node.dim { opacity: .4; }
+.tl-row > .when, .tl-row > .sha { padding: 8px 8px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tl-row > .what { padding: 6px 8px; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.subj { overflow-wrap: anywhere; }
+.subj.dim { color: var(--faint); }
+.tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11.5px; border-radius: 5px; padding: 1px 6px; border: 1px solid var(--lc, var(--line)); color: var(--lc, var(--fg)); background: color-mix(in srgb, var(--lc, var(--line)) 10%, var(--surface)); white-space: nowrap; }
+.tag.repo { --lc: var(--fg); }
+.badge { font-size: 11px; border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+.badge.local { color: var(--local); border: 1px dashed var(--local); }
+.badge.label { background: var(--sunk); border: 1px solid var(--line); }
+.badge.flag { color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line)); }
+.badge.merge { color: var(--muted); border: 1px solid var(--line); }
+/* marker and detail rows keep the lane rails on the left, so the lines run through them */
+.tl-mark-row, .detail-row { display: grid; grid-template-columns: var(--rails) minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+.detail-row { background: var(--sunk); }
+.tl-mark { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 12px; font-size: 12px; color: var(--muted); background: repeating-linear-gradient(90deg, transparent 0 6px, color-mix(in srgb, var(--line) 50%, transparent) 6px 7px); }
+.tl-mark b { color: var(--fg); font-weight: 600; }
+.detail { padding: 12px 16px 16px; display: grid; gap: 10px; cursor: auto; min-width: 0; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.files { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.files section { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 8px 10px; min-width: 0; }
+.files h4 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.files h4 .sw { width: 10px; height: 10px; border-radius: 50%; background: var(--lc); }
+.files ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 260px; overflow: auto; }
+.files li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); gap: 6px; font-family: var(--font-mono); font-size: 12px; }
+.files li span:last-child { overflow-wrap: anywhere; }
+.st-A { color: var(--add); } .st-M { color: var(--mod); } .st-D { color: var(--del); } .st-R, .st-C, .st-R-in, .st-R-out, .st-C-in, .st-C-out { color: var(--ren); } .st-T, .st-U, .st-X { color: var(--muted); }
+.copy { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 0 6px; cursor: pointer; font-size: 11.5px; color: var(--muted); margin-left: 6px; }
+.more-row { padding: 12px; text-align: center; }
+.more-row button { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+
+/* lanes view */
+.cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; min-width: 0; border-top: 3px solid var(--lc); }
+.card h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.card .path { color: var(--muted); font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.card .nums { display: flex; gap: 16px; font-variant-numeric: tabular-nums; font-size: 13px; }
+.card .nums b { font-size: 16px; }
+.card .last { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.spark { width: 100%; height: 44px; display: block; }
+.spark .bar { fill: var(--lc); }
+.spark .base { stroke: var(--line); }
+.spark text { fill: var(--faint); font: 10px var(--font-ui); }
+
+/* tags view */
+.tbl-scroll { overflow: auto; max-height: calc(100vh - 150px); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table.tags { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.tags th, table.tags td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.tags th { background: var(--sunk); color: var(--muted); font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; font-weight: 600; position: sticky; top: 0; }
+table.tags td.num { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.lane-dots { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.lane-dot { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.lane-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--lc); }
+.src { color: var(--faint); font-size: 11.5px; }
+footer { color: var(--faint); font-size: 12px; }
+footer .wrap { padding-block: 0 32px; }
+/* phones: narrow rails, message right after them (date and sha are in the row's detail),
+   and a toolbar that scrolls away instead of covering the timeline */
+@media (max-width: 640px) {
+  :root { --rail-w: 12px; }
+  .toolbar { position: static; backdrop-filter: none; }
+  .tl { width: 100%; }
+  .tl-head, .tl-row { grid-template-columns: var(--rails) minmax(0, 1fr); }
+  .tl-row > .when, .tl-row > .sha, .tl-head > .h-when, .tl-head > .h-sha { display: none; }
+  .node { width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+  .node.m { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; }
+  .node.l { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
+  .tl-scroll, .tbl-scroll { max-height: calc(100vh - 96px); }
+  .stat b { font-size: 17px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tl-row, .lane-chip { transition: background-color .12s ease, opacity .12s ease; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="title-row">
+      <h1 id="title">git lanes</h1>
+      <button class="theme-btn" id="theme-btn" type="button" title="Switch colour theme">Theme: auto</button>
+    </div>
+    <p class="desc" id="desc" hidden></p>
+    <div class="meta-line" id="meta-line"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+</header>
+<div class="toolbar">
+  <div class="wrap">
+    <div class="tool-row">
+      <nav class="tabs" aria-label="Views">
+        <a href="#timeline" data-view="timeline">Timeline</a>
+        <a href="#lanes" data-view="lanes">Lanes</a>
+        <a href="#tags" data-view="tags">Tags</a>
+      </nav>
+      <input class="search" id="q" type="search" placeholder="Search message, sha, tag, author, path" aria-label="Search">
+      <label class="toggle"><input type="checkbox" id="f-tagged"> Tagged only</label>
+      <label class="toggle" id="f-local-wrap"><input type="checkbox" id="f-local"> Not on upstream</label>
+      <label class="toggle"><input type="checkbox" id="f-merges"> Hide merges</label>
+    </div>
+    <div class="tool-row">
+      <div class="lanes-filter" id="lane-filter" role="group" aria-label="Lanes"></div>
+      <button class="linkish" id="lanes-all" type="button">All lanes</button>
+      <button class="linkish" id="lanes-none" type="button">None</button>
+    </div>
+  </div>
+</div>
+<main>
+  <div class="wrap">
+    <div id="notices"></div>
+    <section id="view-timeline" hidden></section>
+    <section id="view-lanes" hidden></section>
+    <section id="view-tags" hidden></section>
+  </div>
+</main>
+<footer><div class="wrap" id="foot"></div></footer>
+<script id="git-lanes-data" type="application/json">{"schema":"git-lanes/1","meta":{"title":"git-lanes demo: a synthetic shop monorepo","repo":"shop","generated_at":"2024-04-18T17:00:00+00:00","tool":"git-lanes 1.0.0","git":"2.54","head":{"sha":"bb023886a365883e19de375e244b9909e016a770","branch":"main"},"revs":["HEAD"],"upstream":{"ref":"origin/main","sha":"85bbf0620f332551f1c84fb548229a2b43dde2ea","ahead":9,"behind":0},"lanes_mode":"depth:1","expand":["apps","packages","services"],"commit_count":83,"truncated":false,"shallow":false,"root":"b52074b470fe4b4d4c0026f05d01dc52dcf02be1","since":null,"first_parent":false,"config":null,"notes":"demo-notes.json","description":"A demo of git-lanes (github.com/hyunwonch/git-lanes) on a synthetic monorepo: a web app, an API, a shared UI package, docs and infrastructure. Click a row to see its files per lane."},"lanes":[{"id":"apps/web","title":"Web app","description":"Customer-facing storefront","paths":["apps/web/"],"commits":33,"files":55,"first":"2024-01-08T09:30:00-05:00","last":"2024-04-13T09:16:00-05:00","last_sha":"5e06182da48fbee528e0b8369c545094818da9e7","last_subject":"Lazy-load product images","latest_tag":"web/v1.6.0"},{"id":"services/api","title":"API","description":"Orders and payments","paths":["services/api/"],"commits":27,"files":43,"first":"2024-01-08T09:30:00-05:00","last":"2024-04-17T10:41:00-05:00","last_sha":"bb023886a365883e19de375e244b9909e016a770","last_subject":"Validate postal codes","latest_tag":"api@0.17.0"},{"id":"packages/ui","title":"UI kit","paths":["packages/ui/"],"commits":19,"files":31,"first":"2024-01-08T09:30:00-05:00","last":"2024-04-15T14:55:00-05:00","last_sha":"3deeb9f140e9c625abf820e596db2662c52958c3","last_subject":"Shrink bundle size","latest_tag":"ui-v2.1.0"},{"id":"docs","title":"Docs","paths":["docs/"],"commits":13,"files":19,"first":"2024-01-08T09:30:00-05:00","last":"2024-04-15T14:55:00-05:00","last_sha":"3deeb9f140e9c625abf820e596db2662c52958c3","last_subject":"Shrink bundle size","latest_tag":"v2024.03"},{"id":"infra","title":"Infra","paths":["infra/"],"commits":9,"files":16,"first":"2024-01-08T09:30:00-05:00","last":"2024-04-01T16:56:00-05:00","last_sha":"3ee25fdcd49a8a85f10ca19ac6b19d0559462e60","last_subject":"Raise API memory limit","latest_tag":null},{"id":"(root)","title":"(root)","paths":[],"commits":1,"files":1,"first":"2024-01-08T09:30:00-05:00","last":"2024-01-08T09:30:00-05:00","last_sha":"b52074b470fe4b4d4c0026f05d01dc52dcf02be1","last_subject":"Initial import","latest_tag":null}],"commits":[{"sha":"bb023886a365883e19de375e244b9909e016a770","short":"bb02388","parents":["3deeb9f140e9c625abf820e596db2662c52958c3"],"merge":false,"author":"Ines Duarte","date":"2024-04-17T10:41:00-05:00","committed":"2024-04-17T10:41:00-05:00","subject":"Validate postal codes","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/go.mod"},{"s":"M","p":"services/api/src/payments.go"}],"more":0}},"on_upstream":false,"tags":["api@0.17.0"]},{"sha":"3deeb9f140e9c625abf820e596db2662c52958c3","short":"3deeb9f","parents":["ab53c7ea5d62273f8bbe8eed65bd2c5aecb9eaae"],"merge":false,"author":"Mina Park","date":"2024-04-15T14:55:00-05:00","committed":"2024-04-15T14:55:00-05:00","subject":"Shrink bundle size","files":3,"lanes":{"docs":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"docs/api/orders.md"},{"s":"M","p":"docs/guide/setup.md"}],"more":0},"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/src/Button.tsx"}],"more":0}},"on_upstream":false,"tags":[]},{"sha":"ab53c7ea5d62273f8bbe8eed65bd2c5aecb9eaae","short":"ab53c7e","parents":["5e06182da48fbee528e0b8369c545094818da9e7"],"merge":false,"author":"Mina Park","date":"2024-04-14T10:30:00-05:00","committed":"2024-04-14T10:30:00-05:00","subject":"Shrink bundle size","files":1,"lanes":{"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/src/Button.tsx"}],"more":0}},"on_upstream":false,"tags":[]},{"sha":"5e06182da48fbee528e0b8369c545094818da9e7","short":"5e06182","parents":["16937e6411481ff04902325499804e765f84df56"],"merge":false,"author":"Leo Garcia","date":"2024-04-13T09:16:00-05:00","committed":"2024-04-13T09:16:00-05:00","subject":"Lazy-load product images","files":4,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/pages/cart.tsx"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0},"packages/ui":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"packages/ui/src/Modal.tsx"},{"s":"M","p":"packages/ui/src/theme.ts"}],"more":0}},"on_upstream":false,"tags":["web/v1.6.0"]},{"sha":"16937e6411481ff04902325499804e765f84df56","short":"16937e6","parents":["c573f4565a555e807fcf0057fdd7f7476b958a7a"],"merge":false,"author":"Ines Duarte","date":"2024-04-12T16:01:00-05:00","committed":"2024-04-12T16:01:00-05:00","subject":"Paginate order list","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/src/payments.go"},{"s":"M","p":"services/api/src/server.go"}],"more":0}},"on_upstream":false,"tags":["api@0.16.0"]},{"sha":"c573f4565a555e807fcf0057fdd7f7476b958a7a","short":"c573f45","parents":["f3511848dcfa795b3181f8b39126740032840e84"],"merge":false,"author":"Leo Garcia","date":"2024-04-11T15:22:00-05:00","committed":"2024-04-11T15:22:00-05:00","subject":"Track add-to-cart events","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/package.json"}],"more":0}},"on_upstream":false,"tags":["web/v1.5.0"]},{"sha":"f3511848dcfa795b3181f8b39126740032840e84","short":"f351184","parents":["b46660320961f639ce2b5c8d839758e61c18e56d"],"merge":false,"author":"Mina Park","date":"2024-04-10T14:21:00-05:00","committed":"2024-04-10T14:21:00-05:00","subject":"Add promo code field","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/pages/cart.tsx"},{"s":"M","p":"apps/web/src/pages/home.tsx"}],"more":0}},"on_upstream":false,"tags":["web/v1.4.0"]},{"sha":"b46660320961f639ce2b5c8d839758e61c18e56d","short":"b466603","parents":["21dec82169ae55862b7cb4bc06b80872745f68d5"],"merge":false,"author":"Mina Park","date":"2024-04-08T14:46:00-05:00","committed":"2024-04-08T14:46:00-05:00","subject":"Fix cart total rounding","files":3,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/package.json"},{"s":"M","p":"apps/web/src/pages/cart.tsx"}],"more":0},"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/package.json"}],"more":0}},"on_upstream":false,"tags":[]},{"sha":"21dec82169ae55862b7cb4bc06b80872745f68d5","short":"21dec82","parents":["85bbf0620f332551f1c84fb548229a2b43dde2ea"],"merge":false,"author":"Mina Park","date":"2024-04-06T15:58:00-05:00","committed":"2024-04-06T15:58:00-05:00","subject":"Handle checkout timeout","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":false,"tags":[]},{"sha":"85bbf0620f332551f1c84fb548229a2b43dde2ea","short":"85bbf06","parents":["cd12686f67c950205c82210753217e522fb1bda9"],"merge":false,"author":"Mina Park","date":"2024-04-04T12:19:00-05:00","committed":"2024-04-04T12:19:00-05:00","subject":"Modal traps focus","files":1,"lanes":{"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/src/Modal.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"cd12686f67c950205c82210753217e522fb1bda9","short":"cd12686","parents":["3ee25fdcd49a8a85f10ca19ac6b19d0559462e60"],"merge":false,"author":"Leo Garcia","date":"2024-04-02T14:45:00-05:00","committed":"2024-04-02T14:45:00-05:00","subject":"Lazy-load product images","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/api.ts"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"3ee25fdcd49a8a85f10ca19ac6b19d0559462e60","short":"3ee25fd","parents":["a7e69e137df7be482db00abb605bfe3ecd355d90"],"merge":false,"author":"Sam Okafor","date":"2024-04-01T16:56:00-05:00","committed":"2024-04-01T16:56:00-05:00","subject":"Raise API memory limit","files":2,"lanes":{"infra":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"infra/k8s/web.yaml"},{"s":"M","p":"infra/terraform/main.tf"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"a7e69e137df7be482db00abb605bfe3ecd355d90","short":"a7e69e1","parents":["a6ef99e13f033b46cfa706729d1497ea9b82536e"],"merge":false,"author":"Sam Okafor","date":"2024-03-31T17:15:00-05:00","committed":"2024-03-31T17:15:00-05:00","subject":"Raise API memory limit","files":2,"lanes":{"infra":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"infra/k8s/web.yaml"},{"s":"M","p":"infra/terraform/main.tf"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"a6ef99e13f033b46cfa706729d1497ea9b82536e","short":"a6ef99e","parents":["d224f6d3f17701200636fd365fbe3f6c2b9dfffc"],"merge":false,"author":"Mina Park","date":"2024-03-29T15:16:00-05:00","committed":"2024-03-29T15:16:00-05:00","subject":"Track add-to-cart events","files":3,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/package.json"},{"s":"M","p":"apps/web/src/pages/cart.tsx"}],"more":0},"docs":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"docs/guide/deploy.md"}],"more":0}},"on_upstream":true,"tags":["web/v1.3.0"]},{"sha":"d224f6d3f17701200636fd365fbe3f6c2b9dfffc","short":"d224f6d","parents":["70803e5d810a2f9f68099b6fcd3a6ecc4aa3a846"],"merge":false,"author":"Mina Park","date":"2024-03-28T09:50:00-05:00","committed":"2024-03-28T09:50:00-05:00","subject":"Modal traps focus","files":2,"lanes":{"packages/ui":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"packages/ui/src/Button.tsx"},{"s":"M","p":"packages/ui/src/theme.ts"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"70803e5d810a2f9f68099b6fcd3a6ecc4aa3a846","short":"70803e5","parents":["09da0500dc09867a3c6ef69e4b2af9651f7d95e6"],"merge":false,"author":"Mina Park","date":"2024-03-27T12:09:00-05:00","committed":"2024-03-27T12:09:00-05:00","subject":"Handle checkout timeout","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/api.ts"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"09da0500dc09867a3c6ef69e4b2af9651f7d95e6","short":"09da050","parents":["b550b5e8ec2fd1fee33196d4a377dc71f4deaaeb"],"merge":false,"author":"Leo Garcia","date":"2024-03-26T15:45:00-05:00","committed":"2024-03-26T15:45:00-05:00","subject":"Update setup for Node 20","files":1,"lanes":{"docs":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"docs/guide/setup.md"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"b550b5e8ec2fd1fee33196d4a377dc71f4deaaeb","short":"b550b5e","parents":["377a709b029a6eaf3f33f28ba7b4866325505cd4"],"merge":false,"author":"Leo Garcia","date":"2024-03-25T12:24:00-05:00","committed":"2024-03-25T12:24:00-05:00","subject":"Polish mobile header","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/pages/cart.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"377a709b029a6eaf3f33f28ba7b4866325505cd4","short":"377a709","parents":["224fa066deddc0beb61c6df7484ef39602f00df8"],"merge":false,"author":"Ines Duarte","date":"2024-03-24T14:48:00-05:00","committed":"2024-03-24T14:48:00-05:00","subject":"Validate postal codes","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/migrations/0001_init.sql"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"224fa066deddc0beb61c6df7484ef39602f00df8","short":"224fa06","parents":["267e00466e13ca08a370177a14cac29c6d350da0"],"merge":false,"author":"Mina Park","date":"2024-03-23T14:16:00-05:00","committed":"2024-03-23T14:16:00-05:00","subject":"Add promo code field","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/pages/home.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"267e00466e13ca08a370177a14cac29c6d350da0","short":"267e004","parents":["5cd0c3f21e1d39d76e07c27c5733cd105906a357"],"merge":false,"author":"Mina Park","date":"2024-03-22T14:48:00-05:00","committed":"2024-03-22T14:48:00-05:00","subject":"Show order history","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/package.json"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"5cd0c3f21e1d39d76e07c27c5733cd105906a357","short":"5cd0c3f","parents":["9ba823fc1c496b8f518cf52562ef974e581c1601"],"merge":false,"author":"Mina Park","date":"2024-03-20T16:35:00-05:00","committed":"2024-03-20T16:35:00-05:00","subject":"Fix cart total rounding","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/api.ts"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"9ba823fc1c496b8f518cf52562ef974e581c1601","short":"9ba823f","parents":["02bb5a8ef538fcecdce085408d8c7fc0eb4a7846"],"merge":false,"author":"Mina Park","date":"2024-03-19T16:03:00-05:00","committed":"2024-03-19T16:03:00-05:00","subject":"Add promo code field","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/package.json"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"02bb5a8ef538fcecdce085408d8c7fc0eb4a7846","short":"02bb5a8","parents":["750cfcac98236ac0c0fbd7c67d31d57fc5e83a99"],"merge":false,"author":"Mina Park","date":"2024-03-18T09:51:00-05:00","committed":"2024-03-18T09:51:00-05:00","subject":"Handle checkout timeout","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/pages/home.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"750cfcac98236ac0c0fbd7c67d31d57fc5e83a99","short":"750cfca","parents":["b6b237e1e53a66bd32f69aeab63165a55f7b2f7b"],"merge":false,"author":"Mina Park","date":"2024-03-16T09:53:00-05:00","committed":"2024-03-16T09:53:00-05:00","subject":"Polish mobile header","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/pages/cart.tsx"},{"s":"M","p":"apps/web/src/pages/home.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"b6b237e1e53a66bd32f69aeab63165a55f7b2f7b","short":"b6b237e","parents":["9ddb92998a5c416c000ee5cb98119b0b47e72586"],"merge":false,"author":"Leo Garcia","date":"2024-03-15T13:23:00-05:00","committed":"2024-03-15T13:23:00-05:00","subject":"Show order history","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/pages/cart.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"9ddb92998a5c416c000ee5cb98119b0b47e72586","short":"9ddb929","parents":["9b9af950df0e8eed80239f680a6fb1e0c7de3c02"],"merge":false,"author":"Sam Okafor","date":"2024-03-14T15:20:00-05:00","committed":"2024-03-14T15:20:00-05:00","subject":"Retry card capture once","files":4,"lanes":{"packages/ui":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"packages/ui/package.json"},{"s":"M","p":"packages/ui/src/Modal.tsx"}],"more":0},"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/go.mod"},{"s":"M","p":"services/api/migrations/0001_init.sql"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"9b9af950df0e8eed80239f680a6fb1e0c7de3c02","short":"9b9af95","parents":["deae036c09691cd27997a031dcaf7fd1f9b30106"],"merge":false,"author":"Mina Park","date":"2024-03-13T10:45:00-05:00","committed":"2024-03-13T10:45:00-05:00","subject":"Modal traps focus","files":2,"lanes":{"packages/ui":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"packages/ui/src/Modal.tsx"},{"s":"M","p":"packages/ui/src/theme.ts"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"deae036c09691cd27997a031dcaf7fd1f9b30106","short":"deae036","parents":["9784f4feb91a6499efb391d12340ebba7c66d1e4"],"merge":false,"author":"Sam Okafor","date":"2024-03-12T12:04:00-05:00","committed":"2024-03-12T12:04:00-05:00","subject":"Raise API memory limit","files":3,"lanes":{"docs":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"docs/api/orders.md"},{"s":"M","p":"docs/guide/deploy.md"}],"more":0},"infra":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"infra/k8s/web.yaml"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"9784f4feb91a6499efb391d12340ebba7c66d1e4","short":"9784f4f","parents":["fd6c30ac1e43aa3ab1c745907fdde5dad9f98fd8"],"merge":false,"author":"Ines Duarte","date":"2024-03-11T10:57:00-05:00","committed":"2024-03-11T10:57:00-05:00","subject":"Paginate order list","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/go.mod"},{"s":"M","p":"services/api/migrations/0001_init.sql"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"fd6c30ac1e43aa3ab1c745907fdde5dad9f98fd8","short":"fd6c30a","parents":["c851199f037bb2f29ec4276ee65e35cad846c35b"],"merge":false,"author":"Sam Okafor","date":"2024-03-09T09:31:00-05:00","committed":"2024-03-09T09:31:00-05:00","subject":"Add refund endpoint","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/src/orders.go"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"c851199f037bb2f29ec4276ee65e35cad846c35b","short":"c851199","parents":["d4d91063f6a3b874612f8f5a4b34c29aa894a650"],"merge":false,"author":"Leo Garcia","date":"2024-03-07T10:38:00-05:00","committed":"2024-03-07T10:38:00-05:00","subject":"Explain refund flow","files":1,"lanes":{"docs":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"docs/api/orders.md"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"d4d91063f6a3b874612f8f5a4b34c29aa894a650","short":"d4d9106","parents":["cf82e0d96df847d46977cc199417e1b51f1b344f"],"merge":false,"author":"Mina Park","date":"2024-03-06T12:14:00-05:00","committed":"2024-03-06T12:14:00-05:00","subject":"Shrink bundle size","files":1,"lanes":{"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/src/theme.ts"}],"more":0}},"on_upstream":true,"tags":["ui-v2.1.0"]},{"sha":"cf82e0d96df847d46977cc199417e1b51f1b344f","short":"cf82e0d","parents":["a329ebaa13ac3996615eb602acd2521e937cc078","d2f8b6474a5a1f93d2400b335159dfbad5e9d632"],"merge":true,"author":"Ada Example","date":"2024-03-05T17:57:00-05:00","committed":"2024-03-05T17:57:00-05:00","subject":"Merge branch 'feature/refunds'","files":3,"lanes":{"apps/web":{"files":1,"status":{"A":1},"paths":[{"s":"A","p":"apps/web/src/pages/refund.tsx"}],"more":0},"docs":{"files":1,"status":{"A":1},"paths":[{"s":"A","p":"docs/api/refunds.md"}],"more":0},"services/api":{"files":1,"status":{"A":1},"paths":[{"s":"A","p":"services/api/src/refunds.go"}],"more":0}},"on_upstream":true,"tags":["v2024.03"]},{"sha":"d2f8b6474a5a1f93d2400b335159dfbad5e9d632","short":"d2f8b64","parents":["d352dc9c76d9620d6c1bdc28b8e681de619fedea"],"merge":false,"author":"Sam Okafor","date":"2024-03-04T16:51:00-05:00","committed":"2024-03-04T16:51:00-05:00","subject":"Refunds: refunds.md","files":1,"lanes":{"docs":{"files":1,"status":{"A":1},"paths":[{"s":"A","p":"docs/api/refunds.md"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"d352dc9c76d9620d6c1bdc28b8e681de619fedea","short":"d352dc9","parents":["3a793fc5227da9e115a0cd714616521daa8cfae6"],"merge":false,"author":"Sam Okafor","date":"2024-03-03T16:16:00-05:00","committed":"2024-03-03T16:16:00-05:00","subject":"Refunds: refund.tsx","files":1,"lanes":{"apps/web":{"files":1,"status":{"A":1},"paths":[{"s":"A","p":"apps/web/src/pages/refund.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"3a793fc5227da9e115a0cd714616521daa8cfae6","short":"3a793fc","parents":["a329ebaa13ac3996615eb602acd2521e937cc078"],"merge":false,"author":"Sam Okafor","date":"2024-03-02T17:43:00-05:00","committed":"2024-03-02T17:43:00-05:00","subject":"Refunds: refunds.go","files":1,"lanes":{"services/api":{"files":1,"status":{"A":1},"paths":[{"s":"A","p":"services/api/src/refunds.go"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"a329ebaa13ac3996615eb602acd2521e937cc078","short":"a329eba","parents":["e5391578977efc34c7f184e959b3edfd689669f3"],"merge":false,"author":"Mina Park","date":"2024-03-01T14:06:00-05:00","committed":"2024-03-01T14:06:00-05:00","subject":"Shrink bundle size","files":1,"lanes":{"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/src/Button.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"e5391578977efc34c7f184e959b3edfd689669f3","short":"e539157","parents":["787df5fdf6c79fffeee3e004a319f2b9066f8efe"],"merge":false,"author":"Mina Park","date":"2024-02-29T11:18:00-05:00","committed":"2024-02-29T11:18:00-05:00","subject":"Add focus ring to Button","files":2,"lanes":{"packages/ui":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"packages/ui/package.json"},{"s":"M","p":"packages/ui/src/theme.ts"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"787df5fdf6c79fffeee3e004a319f2b9066f8efe","short":"787df5f","parents":["5e58d735e47a768414015ad839fdda46a3167b61"],"merge":false,"author":"Mina Park","date":"2024-02-27T12:05:00-05:00","committed":"2024-02-27T12:05:00-05:00","subject":"Handle checkout timeout","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/pages/cart.tsx"},{"s":"M","p":"apps/web/src/pages/home.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"5e58d735e47a768414015ad839fdda46a3167b61","short":"5e58d73","parents":["1193b854aaa6660197c7420546585e5136eb6620"],"merge":false,"author":"Leo Garcia","date":"2024-02-26T17:49:00-05:00","committed":"2024-02-26T17:49:00-05:00","subject":"Fix cart total rounding","files":4,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/api.ts"},{"s":"M","p":"apps/web/src/pages/cart.tsx"}],"more":0},"docs":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"docs/api/orders.md"},{"s":"M","p":"docs/guide/setup.md"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"1193b854aaa6660197c7420546585e5136eb6620","short":"1193b85","parents":["d7be226cdb49a6979dd99de8563151c1aa9e8784"],"merge":false,"author":"Mina Park","date":"2024-02-25T14:35:00-05:00","committed":"2024-02-25T14:35:00-05:00","subject":"Modal traps focus","files":3,"lanes":{"packages/ui":{"files":3,"status":{"M":3},"paths":[{"s":"M","p":"packages/ui/src/Button.tsx"},{"s":"M","p":"packages/ui/src/Modal.tsx"},{"s":"M","p":"packages/ui/src/theme.ts"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"d7be226cdb49a6979dd99de8563151c1aa9e8784","short":"d7be226","parents":["253b1a5de2d83262f58dd69b926d9c1f73cc57ed"],"merge":false,"author":"Ines Duarte","date":"2024-02-24T15:55:00-05:00","committed":"2024-02-24T15:55:00-05:00","subject":"Add refund endpoint","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/src/orders.go"},{"s":"M","p":"services/api/src/payments.go"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"253b1a5de2d83262f58dd69b926d9c1f73cc57ed","short":"253b1a5","parents":["4a522985b242b49c5af0a53dddf9082387fe6338"],"merge":false,"author":"Sam Okafor","date":"2024-02-23T09:53:00-05:00","committed":"2024-02-23T09:53:00-05:00","subject":"Raise API memory limit","files":1,"lanes":{"infra":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"infra/k8s/api.yaml"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"4a522985b242b49c5af0a53dddf9082387fe6338","short":"4a52298","parents":["7c6feffa102300336355360d8f7e97fbeb48e20f"],"merge":false,"author":"Leo Garcia","date":"2024-02-22T17:53:00-05:00","committed":"2024-02-22T17:53:00-05:00","subject":"Handle checkout timeout","files":3,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/api.ts"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0},"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/package.json"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"7c6feffa102300336355360d8f7e97fbeb48e20f","short":"7c6feff","parents":["c99783c8560b0b0e347b7613efa2601caf97dc6f"],"merge":false,"author":"Leo Garcia","date":"2024-02-20T16:32:00-05:00","committed":"2024-02-20T16:32:00-05:00","subject":"Lazy-load product images","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/package.json"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"c99783c8560b0b0e347b7613efa2601caf97dc6f","short":"c99783c","parents":["31ebd7d57b52ac62477a1bd2413d7db25f8c3f89"],"merge":false,"author":"Sam Okafor","date":"2024-02-19T17:45:00-05:00","committed":"2024-02-19T17:45:00-05:00","subject":"Add idempotency keys to payments","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/go.mod"},{"s":"M","p":"services/api/src/payments.go"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"31ebd7d57b52ac62477a1bd2413d7db25f8c3f89","short":"31ebd7d","parents":["a1d0c1f7a954599d0812ed581c6b399a68815299"],"merge":false,"author":"Sam Okafor","date":"2024-02-18T10:16:00-05:00","committed":"2024-02-18T10:16:00-05:00","subject":"Validate postal codes","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/go.mod"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"a1d0c1f7a954599d0812ed581c6b399a68815299","short":"a1d0c1f","parents":["e8b79978e3413f09ba088031e5b50c0b15a1b46a"],"merge":false,"author":"Sam Okafor","date":"2024-02-17T09:51:00-05:00","committed":"2024-02-17T09:51:00-05:00","subject":"Validate postal codes","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/src/orders.go"},{"s":"M","p":"services/api/src/server.go"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"e8b79978e3413f09ba088031e5b50c0b15a1b46a","short":"e8b7997","parents":["2ae4be657fc45673c35c0a039b78886bc6ec8ac7"],"merge":false,"author":"Leo Garcia","date":"2024-02-16T11:52:00-05:00","committed":"2024-02-16T11:52:00-05:00","subject":"Update setup for Node 20","files":3,"lanes":{"docs":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"docs/guide/deploy.md"}],"more":0},"packages/ui":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"packages/ui/package.json"},{"s":"M","p":"packages/ui/src/Button.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"2ae4be657fc45673c35c0a039b78886bc6ec8ac7","short":"2ae4be6","parents":["bdf42d1c0a68536e96b4503ce52296a816b60dd9"],"merge":false,"author":"Sam Okafor","date":"2024-02-15T17:39:00-05:00","committed":"2024-02-15T17:39:00-05:00","subject":"Log slow queries","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/migrations/0001_init.sql"}],"more":0}},"on_upstream":true,"tags":["api@0.15.0"]},{"sha":"bdf42d1c0a68536e96b4503ce52296a816b60dd9","short":"bdf42d1","parents":["f27635cec457142f4aea796ba5223eb43dc37a2b"],"merge":false,"author":"Sam Okafor","date":"2024-02-14T10:46:00-05:00","committed":"2024-02-14T10:46:00-05:00","subject":"Raise API memory limit","files":2,"lanes":{"infra":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"infra/k8s/api.yaml"},{"s":"M","p":"infra/terraform/main.tf"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"f27635cec457142f4aea796ba5223eb43dc37a2b","short":"f27635c","parents":["16248524a1dad1f795ec2ffd0a4295e2c83de0aa"],"merge":false,"author":"Sam Okafor","date":"2024-02-13T10:25:00-05:00","committed":"2024-02-13T10:25:00-05:00","subject":"Paginate order list","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/migrations/0001_init.sql"},{"s":"M","p":"services/api/src/payments.go"}],"more":0}},"on_upstream":true,"tags":["api@0.14.0"]},{"sha":"16248524a1dad1f795ec2ffd0a4295e2c83de0aa","short":"1624852","parents":["f01f486f0afefa2328463eb16bded07fad96d9a5"],"merge":false,"author":"Sam Okafor","date":"2024-02-12T12:42:00-05:00","committed":"2024-02-12T12:42:00-05:00","subject":"Add idempotency keys to payments","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/migrations/0001_init.sql"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"f01f486f0afefa2328463eb16bded07fad96d9a5","short":"f01f486","parents":["ee6763c9e523bae524cdd2ec77fe791863c5ed45"],"merge":false,"author":"Sam Okafor","date":"2024-02-11T17:57:00-05:00","committed":"2024-02-11T17:57:00-05:00","subject":"Validate postal codes","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/go.mod"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"ee6763c9e523bae524cdd2ec77fe791863c5ed45","short":"ee6763c","parents":["ad453b25a791b24fc1fdbdf9290f80281c58a0f1"],"merge":false,"author":"Ines Duarte","date":"2024-02-10T17:38:00-05:00","committed":"2024-02-10T17:38:00-05:00","subject":"Paginate order list","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/migrations/0001_init.sql"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"ad453b25a791b24fc1fdbdf9290f80281c58a0f1","short":"ad453b2","parents":["d9de0a30b2b2eb23ba51011e641721fddcf53491"],"merge":false,"author":"Mina Park","date":"2024-02-09T12:17:00-05:00","committed":"2024-02-09T12:17:00-05:00","subject":"Track add-to-cart events","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/package.json"},{"s":"M","p":"apps/web/src/pages/cart.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"d9de0a30b2b2eb23ba51011e641721fddcf53491","short":"d9de0a3","parents":["c367097a1de3459412279f84e510139800957b5b"],"merge":false,"author":"Ines Duarte","date":"2024-02-08T11:09:00-05:00","committed":"2024-02-08T11:09:00-05:00","subject":"Update setup for Node 20","files":2,"lanes":{"docs":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"docs/guide/deploy.md"}],"more":0},"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/src/Button.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"c367097a1de3459412279f84e510139800957b5b","short":"c367097","parents":["e1cb514aa8dcef1cde6b495d35978f4ee919da67"],"merge":false,"author":"Leo Garcia","date":"2024-02-07T09:58:00-05:00","committed":"2024-02-07T09:58:00-05:00","subject":"Show order history","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/api.ts"},{"s":"M","p":"apps/web/src/pages/home.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"e1cb514aa8dcef1cde6b495d35978f4ee919da67","short":"e1cb514","parents":["810ac88dc6024079d70cb57c381570b36b48c09c"],"merge":false,"author":"Mina Park","date":"2024-02-06T15:55:00-05:00","committed":"2024-02-06T15:55:00-05:00","subject":"Track add-to-cart events","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/package.json"}],"more":0}},"on_upstream":true,"tags":["web/v1.2.0"]},{"sha":"810ac88dc6024079d70cb57c381570b36b48c09c","short":"810ac88","parents":["9332446055e3329561552fada3a1f0b41d8ea87b"],"merge":false,"author":"Mina Park","date":"2024-02-05T11:39:00-05:00","committed":"2024-02-05T11:39:00-05:00","subject":"Dark theme tokens","files":1,"lanes":{"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/src/Modal.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"9332446055e3329561552fada3a1f0b41d8ea87b","short":"9332446","parents":["708f1008adfcb9db313897e4afb4a02195c1ea0a"],"merge":false,"author":"Leo Garcia","date":"2024-02-03T15:50:00-05:00","committed":"2024-02-03T15:50:00-05:00","subject":"Fix cart total rounding","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/api.ts"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"708f1008adfcb9db313897e4afb4a02195c1ea0a","short":"708f100","parents":["16610ec1e7be32a76d9ebef215afa3941d93edb1"],"merge":false,"author":"Mina Park","date":"2024-02-02T16:58:00-05:00","committed":"2024-02-02T16:58:00-05:00","subject":"Track add-to-cart events","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/api.ts"},{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"16610ec1e7be32a76d9ebef215afa3941d93edb1","short":"16610ec","parents":["11527f7f1ebb7327eb31e001227ea1f2741bcd2b"],"merge":false,"author":"Sam Okafor","date":"2024-02-01T16:51:00-05:00","committed":"2024-02-01T16:51:00-05:00","subject":"Add staging namespace","files":2,"lanes":{"infra":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"infra/k8s/api.yaml"},{"s":"M","p":"infra/terraform/main.tf"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"11527f7f1ebb7327eb31e001227ea1f2741bcd2b","short":"11527f7","parents":["899128088719d146de583a0347996a1b01fa2a46"],"merge":false,"author":"Ines Duarte","date":"2024-01-31T12:12:00-05:00","committed":"2024-01-31T12:12:00-05:00","subject":"Validate postal codes","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/src/payments.go"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"899128088719d146de583a0347996a1b01fa2a46","short":"8991280","parents":["3336df40f3c03d41cc4830e63d3450f5ac23edb8"],"merge":false,"author":"Leo Garcia","date":"2024-01-29T14:49:00-05:00","committed":"2024-01-29T14:49:00-05:00","subject":"Update setup for Node 20","files":2,"lanes":{"docs":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"docs/api/orders.md"},{"s":"M","p":"docs/guide/deploy.md"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"3336df40f3c03d41cc4830e63d3450f5ac23edb8","short":"3336df4","parents":["3abdfe045ba5d4fb55374ac1a2009f52d5c8f994"],"merge":false,"author":"Mina Park","date":"2024-01-28T17:23:00-05:00","committed":"2024-01-28T17:23:00-05:00","subject":"Add focus ring to Button","files":1,"lanes":{"packages/ui":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"packages/ui/src/Button.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"3abdfe045ba5d4fb55374ac1a2009f52d5c8f994","short":"3abdfe0","parents":["1382c2df75c913f17c33309ad5e4b0924a67175e"],"merge":false,"author":"Sam Okafor","date":"2024-01-27T16:30:00-05:00","committed":"2024-01-27T16:30:00-05:00","subject":"Add idempotency keys to payments","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/migrations/0001_init.sql"}],"more":0}},"on_upstream":true,"tags":["api@0.13.0"]},{"sha":"1382c2df75c913f17c33309ad5e4b0924a67175e","short":"1382c2d","parents":["386edf41b067891c2b7f4e9ad8421166b3ad1add"],"merge":false,"author":"Ines Duarte","date":"2024-01-25T12:39:00-05:00","committed":"2024-01-25T12:39:00-05:00","subject":"Paginate order list","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/go.mod"},{"s":"M","p":"services/api/src/orders.go"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"386edf41b067891c2b7f4e9ad8421166b3ad1add","short":"386edf4","parents":["f39913cf4da29bd7fe281249fa59decd3f839508"],"merge":false,"author":"Sam Okafor","date":"2024-01-24T16:10:00-05:00","committed":"2024-01-24T16:10:00-05:00","subject":"Retry card capture once","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/src/orders.go"}],"more":0}},"on_upstream":true,"tags":["api@0.12.0"]},{"sha":"f39913cf4da29bd7fe281249fa59decd3f839508","short":"f39913c","parents":["4b53498baf25adca6a37deb7d5b64a20cdce23e1"],"merge":false,"author":"Ines Duarte","date":"2024-01-23T16:57:00-05:00","committed":"2024-01-23T16:57:00-05:00","subject":"Validate postal codes","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/go.mod"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"4b53498baf25adca6a37deb7d5b64a20cdce23e1","short":"4b53498","parents":["7b17ef3003c128c77c72a3e3d8c27fe67e09574e"],"merge":false,"author":"Leo Garcia","date":"2024-01-22T13:18:00-05:00","committed":"2024-01-22T13:18:00-05:00","subject":"Add promo code field","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/api.ts"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"7b17ef3003c128c77c72a3e3d8c27fe67e09574e","short":"7b17ef3","parents":["95c83145bad64375e52a24be2e81dabae0daaf52"],"merge":false,"author":"Sam Okafor","date":"2024-01-21T14:43:00-05:00","committed":"2024-01-21T14:43:00-05:00","subject":"Paginate order list","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/go.mod"},{"s":"M","p":"services/api/src/server.go"}],"more":0}},"on_upstream":true,"tags":["api@0.11.0"]},{"sha":"95c83145bad64375e52a24be2e81dabae0daaf52","short":"95c8314","parents":["28ae8f1176fa63258bf09fbd94ee16cfb5dccb7c"],"merge":false,"author":"Mina Park","date":"2024-01-19T15:58:00-05:00","committed":"2024-01-19T15:58:00-05:00","subject":"Fix cart total rounding","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"28ae8f1176fa63258bf09fbd94ee16cfb5dccb7c","short":"28ae8f1","parents":["ab8a1075800a93d7eb285769c3f89e4b0ed4e28a"],"merge":false,"author":"Sam Okafor","date":"2024-01-17T09:29:00-05:00","committed":"2024-01-17T09:29:00-05:00","subject":"Raise API memory limit","files":2,"lanes":{"infra":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"infra/k8s/api.yaml"},{"s":"M","p":"infra/k8s/web.yaml"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"ab8a1075800a93d7eb285769c3f89e4b0ed4e28a","short":"ab8a107","parents":["df5709c570917f513b7fdb5806b06c0d44ef21b0"],"merge":false,"author":"Ines Duarte","date":"2024-01-16T13:30:00-05:00","committed":"2024-01-16T13:30:00-05:00","subject":"Add idempotency keys to payments","files":4,"lanes":{"packages/ui":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"packages/ui/package.json"},{"s":"M","p":"packages/ui/src/Button.tsx"}],"more":0},"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/go.mod"},{"s":"M","p":"services/api/src/server.go"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"df5709c570917f513b7fdb5806b06c0d44ef21b0","short":"df5709c","parents":["e6d5159fc7348e3d80cb4da5bac48c105b208cdb"],"merge":false,"author":"Leo Garcia","date":"2024-01-15T10:32:00-05:00","committed":"2024-01-15T10:32:00-05:00","subject":"Add promo code field","files":2,"lanes":{"apps/web":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"apps/web/src/api.ts"},{"s":"M","p":"apps/web/src/pages/home.tsx"}],"more":0}},"on_upstream":true,"tags":["web/v1.1.0"]},{"sha":"e6d5159fc7348e3d80cb4da5bac48c105b208cdb","short":"e6d5159","parents":["e0aa1bf38a37285326c74080c9a0ff57a9fcbe01"],"merge":false,"author":"Sam Okafor","date":"2024-01-14T13:15:00-05:00","committed":"2024-01-14T13:15:00-05:00","subject":"Add refund endpoint","files":2,"lanes":{"services/api":{"files":2,"status":{"M":2},"paths":[{"s":"M","p":"services/api/go.mod"},{"s":"M","p":"services/api/migrations/0001_init.sql"}],"more":0}},"on_upstream":true,"tags":["api@0.10.0"]},{"sha":"e0aa1bf38a37285326c74080c9a0ff57a9fcbe01","short":"e0aa1bf","parents":["390a269f59797d0d15f256b74feeab51bee0ec87"],"merge":false,"author":"Mina Park","date":"2024-01-13T17:45:00-05:00","committed":"2024-01-13T17:45:00-05:00","subject":"Handle checkout timeout","files":2,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/pages/cart.tsx"}],"more":0},"docs":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"docs/guide/deploy.md"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"390a269f59797d0d15f256b74feeab51bee0ec87","short":"390a269","parents":["430ab8709bbb7f961efa849a388fdd3193ca450d"],"merge":false,"author":"Sam Okafor","date":"2024-01-12T09:14:00-05:00","committed":"2024-01-12T09:14:00-05:00","subject":"Log slow queries","files":1,"lanes":{"services/api":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"services/api/go.mod"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"430ab8709bbb7f961efa849a388fdd3193ca450d","short":"430ab87","parents":["56d151403748dcc0348c98ff2c1d0b0feb4ac031"],"merge":false,"author":"Mina Park","date":"2024-01-10T17:27:00-05:00","committed":"2024-01-10T17:27:00-05:00","subject":"Track add-to-cart events","files":1,"lanes":{"apps/web":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"apps/web/src/pages/checkout.tsx"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"56d151403748dcc0348c98ff2c1d0b0feb4ac031","short":"56d1514","parents":["b52074b470fe4b4d4c0026f05d01dc52dcf02be1"],"merge":false,"author":"Sam Okafor","date":"2024-01-09T14:37:00-05:00","committed":"2024-01-09T14:37:00-05:00","subject":"Pin Terraform provider","files":1,"lanes":{"infra":{"files":1,"status":{"M":1},"paths":[{"s":"M","p":"infra/terraform/main.tf"}],"more":0}},"on_upstream":true,"tags":[]},{"sha":"b52074b470fe4b4d4c0026f05d01dc52dcf02be1","short":"b52074b","parents":[],"merge":false,"author":"Ada Example","date":"2024-01-08T09:30:00-05:00","committed":"2024-01-08T09:30:00-05:00","subject":"Initial import","files":21,"lanes":{"(root)":{"files":1,"status":{"A":1},"paths":[{"s":"A","p":"README.md"}],"more":0},"apps/web":{"files":5,"status":{"A":5},"paths":[{"s":"A","p":"apps/web/package.json"},{"s":"A","p":"apps/web/src/api.ts"},{"s":"A","p":"apps/web/src/pages/cart.tsx"},{"s":"A","p":"apps/web/src/pages/checkout.tsx"},{"s":"A","p":"apps/web/src/pages/home.tsx"}],"more":0},"docs":{"files":3,"status":{"A":3},"paths":[{"s":"A","p":"docs/api/orders.md"},{"s":"A","p":"docs/guide/deploy.md"},{"s":"A","p":"docs/guide/setup.md"}],"more":0},"infra":{"files":3,"status":{"A":3},"paths":[{"s":"A","p":"infra/k8s/api.yaml"},{"s":"A","p":"infra/k8s/web.yaml"},{"s":"A","p":"infra/terraform/main.tf"}],"more":0},"packages/ui":{"files":4,"status":{"A":4},"paths":[{"s":"A","p":"packages/ui/package.json"},{"s":"A","p":"packages/ui/src/Button.tsx"},{"s":"A","p":"packages/ui/src/Modal.tsx"},{"s":"A","p":"packages/ui/src/theme.ts"}],"more":0},"services/api":{"files":5,"status":{"A":5},"paths":[{"s":"A","p":"services/api/go.mod"},{"s":"A","p":"services/api/migrations/0001_init.sql"},{"s":"A","p":"services/api/src/orders.go"},{"s":"A","p":"services/api/src/payments.go"},{"s":"A","p":"services/api/src/server.go"}],"more":0}},"on_upstream":true,"tags":[]}],"tags":[{"name":"api@0.17.0","sha":"bb023886a365883e19de375e244b9909e016a770","short":"bb02388","annotated":true,"date":"2024-04-17T10:41:00-05:00","tagger":"Ada Example","subject":"Release api 0.17.0","lanes":["services/api"],"lane_source":"name","in_range":true,"on_upstream":false},{"name":"web/v1.6.0","sha":"5e06182da48fbee528e0b8369c545094818da9e7","short":"5e06182","annotated":true,"date":"2024-04-13T09:16:00-05:00","tagger":"Ada Example","subject":"Release web 1.6.0","lanes":["apps/web"],"lane_source":"name","in_range":true,"on_upstream":false},{"name":"api@0.16.0","sha":"16937e6411481ff04902325499804e765f84df56","short":"16937e6","annotated":true,"date":"2024-04-12T16:01:00-05:00","tagger":"Ada Example","subject":"Release api 0.16.0","lanes":["services/api"],"lane_source":"name","in_range":true,"on_upstream":false},{"name":"web/v1.5.0","sha":"c573f4565a555e807fcf0057fdd7f7476b958a7a","short":"c573f45","annotated":true,"date":"2024-04-11T15:22:00-05:00","tagger":"Ada Example","subject":"Release web 1.5.0","lanes":["apps/web"],"lane_source":"name","in_range":true,"on_upstream":false},{"name":"web/v1.4.0","sha":"f3511848dcfa795b3181f8b39126740032840e84","short":"f351184","annotated":true,"date":"2024-04-10T14:21:00-05:00","tagger":"Ada Example","subject":"Release web 1.4.0","lanes":["apps/web"],"lane_source":"name","in_range":true,"on_upstream":false},{"name":"web/v1.3.0","sha":"a6ef99e13f033b46cfa706729d1497ea9b82536e","short":"a6ef99e","annotated":true,"date":"2024-03-29T15:16:00-05:00","tagger":"Ada Example","subject":"Release web 1.3.0","lanes":["apps/web"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"ui-v2.1.0","sha":"d4d91063f6a3b874612f8f5a4b34c29aa894a650","short":"d4d9106","annotated":true,"date":"2024-03-06T12:14:00-05:00","tagger":"Ada Example","subject":"Release ui 2.1.0","lanes":["packages/ui"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"v2024.03","sha":"cf82e0d96df847d46977cc199417e1b51f1b344f","short":"cf82e0d","annotated":true,"date":"2024-03-05T19:19:00-05:00","tagger":"Ada Example","subject":"March release train","lanes":["apps/web","docs","services/api"],"lane_source":"commit","in_range":true,"on_upstream":true,"note":"Release train: refunds shipped","flag":"final"},{"name":"api@0.15.0","sha":"2ae4be657fc45673c35c0a039b78886bc6ec8ac7","short":"2ae4be6","annotated":true,"date":"2024-02-15T17:39:00-05:00","tagger":"Ada Example","subject":"Release api 0.15.0","lanes":["services/api"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"api@0.14.0","sha":"f27635cec457142f4aea796ba5223eb43dc37a2b","short":"f27635c","annotated":true,"date":"2024-02-13T10:25:00-05:00","tagger":"Ada Example","subject":"Release api 0.14.0","lanes":["services/api"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"web/v1.2.0","sha":"e1cb514aa8dcef1cde6b495d35978f4ee919da67","short":"e1cb514","annotated":true,"date":"2024-02-06T15:55:00-05:00","tagger":"Ada Example","subject":"Release web 1.2.0","lanes":["apps/web"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"api@0.13.0","sha":"3abdfe045ba5d4fb55374ac1a2009f52d5c8f994","short":"3abdfe0","annotated":true,"date":"2024-01-27T16:30:00-05:00","tagger":"Ada Example","subject":"Release api 0.13.0","lanes":["services/api"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"api@0.12.0","sha":"386edf41b067891c2b7f4e9ad8421166b3ad1add","short":"386edf4","annotated":true,"date":"2024-01-24T16:10:00-05:00","tagger":"Ada Example","subject":"Release api 0.12.0","lanes":["services/api"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"api@0.11.0","sha":"7b17ef3003c128c77c72a3e3d8c27fe67e09574e","short":"7b17ef3","annotated":true,"date":"2024-01-21T14:43:00-05:00","tagger":"Ada Example","subject":"Release api 0.11.0","lanes":["services/api"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"web/v1.1.0","sha":"df5709c570917f513b7fdb5806b06c0d44ef21b0","short":"df5709c","annotated":true,"date":"2024-01-15T10:32:00-05:00","tagger":"Ada Example","subject":"Release web 1.1.0","lanes":["apps/web"],"lane_source":"name","in_range":true,"on_upstream":true},{"name":"api@0.10.0","sha":"e6d5159fc7348e3d80cb4da5bac48c105b208cdb","short":"e6d5159","annotated":true,"date":"2024-01-14T13:15:00-05:00","tagger":"Ada Example","subject":"Release api 0.10.0","lanes":["services/api"],"lane_source":"name","in_range":true,"on_upstream":true}],"remote_updates":[{"ref":"origin/main","sha":"85bbf0620f332551f1c84fb548229a2b43dde2ea","date":"2024-04-04T12:19:00-05:00","kind":"push","in_range":true}],"warnings":[]}</script>
+<script>
+(function () {
+  "use strict";
+  var PAGE = 400;
+  var D = null;
+  // lane ids, tag names and paths come from the repository, so every lookup table has no
+  // prototype ("constructor" or "__proto__" are ordinary keys) and own() reads parsed JSON
+  function dict() { return Object.create(null); }
+  function own(o, k) { return o != null && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined; }
+  var state = { view: "timeline", q: "", tagged: false, local: false, merges: false, hidden: dict(), open: dict(), limit: PAGE };
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (!Object.prototype.hasOwnProperty.call(attrs, k) || attrs[k] == null || attrs[k] === false) continue;
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "cls") n.className = attrs[k];
+      else if (k === "style") for (var s in attrs.style) n.style.setProperty(s, attrs.style[s]);
+      else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), attrs[k]);
+      else n.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c != null) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+
+  // dates are shown as git recorded them: the author date, in the author's own offset
+  function fmtDate(iso) { return iso ? iso.slice(0, 10) + " " + iso.slice(11, 16) : ""; }
+  function day(iso) { return iso ? iso.slice(0, 10) : ""; }
+  function epoch(iso) { var t = Date.parse(iso || ""); return isNaN(t) ? 0 : t; }
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+
+  var HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+  var laneColor = dict();
+  function lc(id) { return laneColor[id] || "var(--l9)"; }
+
+  function copyText(btn, text) {
+    function done(ok) { btn.textContent = ok ? "Copied" : "Select"; setTimeout(function () { btn.textContent = "Copy"; }, 1400); }
+    try {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { selectNear(btn); done(false); });
+    } catch (e) { selectNear(btn); done(false); }
+  }
+  function selectNear(btn) {
+    var t = btn.previousSibling; if (!t) return;
+    var r = document.createRange(); r.selectNodeContents(t);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+
+  // ---------------------------------------------------------------- theme
+  var themes = ["auto", "light", "dark"];
+  function applyTheme(t) {
+    if (t === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", t);
+    document.getElementById("theme-btn").textContent = "Theme: " + t;
+  }
+  var hostTheme = document.documentElement.getAttribute("data-theme");
+  var savedTheme = store("git-lanes-theme");
+  if (hostTheme) document.getElementById("theme-btn").textContent = "Theme: " + hostTheme;
+  else if (themes.indexOf(savedTheme) > 0) applyTheme(savedTheme);
+  document.getElementById("theme-btn").addEventListener("click", function () {
+    var cur = document.documentElement.getAttribute("data-theme") || "auto";
+    var next = themes[(themes.indexOf(cur) + 1) % themes.length];
+    applyTheme(next); store("git-lanes-theme", next);
+  });
+
+  // ---------------------------------------------------------------- data
+  function start(data) {
+    D = data;
+    if (!D || !D.commits) { fail("This page holds no git-lanes data."); return; }
+    D.lanes.forEach(function (l, i) {
+      laneColor[l.id] = (l.color && HEX.test(l.color)) ? l.color : "var(--l" + (i % 10) + ")";
+    });
+    D.laneIndex = dict();
+    D.lanes.forEach(function (l) { D.laneIndex[l.id] = l; });
+    D.bySha = dict();
+    D.commits.forEach(function (c) { D.bySha[c.sha] = c; });
+    D.tagByName = dict();
+    D.tags.forEach(function (t) { D.tagByName[t.name] = t; });
+    var savedHidden = store(hiddenKey());
+    if (savedHidden) { try { JSON.parse(savedHidden).forEach(function (id) { if (D.laneIndex[id]) state.hidden[id] = true; }); } catch (e) {} }
+    header(); laneFilter(); notices(); footer();
+    route();
+  }
+  function fail(msg) {
+    var box = document.getElementById("notices"); clear(box);
+    box.appendChild(el("div", { cls: "note-box", text: msg }));
+  }
+
+  function header() {
+    var m = D.meta;
+    document.getElementById("title").textContent = m.title || m.repo || "git lanes";
+    if (m.description) { var d = document.getElementById("desc"); d.textContent = m.description; d.hidden = false; }
+    var line = document.getElementById("meta-line"); clear(line);
+    if (m.head) line.appendChild(el("span", { cls: "chip" }, [m.head.branch || "detached", el("span", { cls: "mono", text: (m.head.sha || "").slice(0, 7) })]));
+    var up = m.upstream;
+    if (up) {
+      var cls = up.ahead ? "chip ahead" : "chip ok";
+      var txt = up.ahead ? plural(up.ahead, "commit") + " not on " + up.ref : "in sync with " + up.ref;
+      if (up.behind) txt += ", " + up.behind + " behind";
+      line.appendChild(el("span", { cls: cls, text: txt }));
+    } else {
+      line.appendChild(el("span", { cls: "chip", text: "no upstream branch" }));
+    }
+    line.appendChild(el("span", { text: "lanes by " + (m.lanes_mode === "rules" ? "config rules" : "folders (" + m.lanes_mode + ")") }));
+    if (m.generated_at) line.appendChild(el("span", { text: "built " + fmtDate(m.generated_at) }));
+    var local = D.commits.filter(function (c) { return c.on_upstream === false; }).length;
+    var st = document.getElementById("stats"); clear(st);
+    [[D.commits.length + (m.truncated ? "+" : ""), "commits"], [D.lanes.length, "lanes"], [D.tags.length, "tags"],
+     [up ? local : "-", "not on upstream"]].forEach(function (p) {
+      st.appendChild(el("div", { cls: "stat" }, [el("b", { text: String(p[0]) }), el("span", { text: p[1] })]));
+    });
+    if (!up) document.getElementById("f-local-wrap").hidden = true;
+    document.title = m.title || document.title;
+  }
+
+  function laneFilter() {
+    var box = document.getElementById("lane-filter"); clear(box);
+    D.lanes.forEach(function (l) {
+      var b = el("button", { cls: "lane-chip", type: "button", "aria-pressed": state.hidden[l.id] ? "false" : "true",
+        title: (l.description ? l.description + "\n" : "") + "Click to show or hide. Alt-click to show only this lane.",
+        style: { "--lc": lc(l.id) } }, [el("span", { cls: "sw" }), el("span", { cls: "nm", text: l.title }), el("span", { cls: "ct", text: String(l.commits) })]);
+      b.addEventListener("click", function (ev) {
+        if (ev.altKey) { D.lanes.forEach(function (o) { state.hidden[o.id] = o.id !== l.id; }); }
+        else state.hidden[l.id] = !state.hidden[l.id];
+        saveHidden(); laneFilter(); render();
+      });
+      box.appendChild(b);
+    });
+  }
+  // hidden lanes are remembered per repository: folder name plus its root commit, so two
+  // clones that share a folder name do not share their choices, and a moving --since or
+  // --max-commits window keeps them
+  function hiddenKey() {
+    var root = D.meta.root || (D.commits.length ? D.commits[D.commits.length - 1].sha : "");
+    return "git-lanes-hidden:" + (D.meta.repo || "") + ":" + root;
+  }
+  function saveHidden() {
+    state.limit = PAGE;  // a different set of lanes starts again at the first page
+    store(hiddenKey(), JSON.stringify(Object.keys(state.hidden).filter(function (k) { return state.hidden[k]; })));
+  }
+
+  function notices() {
+    var box = document.getElementById("notices"); clear(box);
+    var w = D.warnings || [];
+    if (D.meta.truncated) w = ["Only the newest " + D.commits.length + " commits were read (max-commits)."].concat(w);
+    if (!w.length) return;
+    var det = el("details", { cls: "note-box" }, [el("summary", { text: plural(w.length, "note") + " from the build" })]);
+    var ul = el("ul"); w.forEach(function (x) { ul.appendChild(el("li", { text: x })); }); det.appendChild(ul);
+    box.appendChild(det);
+  }
+  function footer() {
+    var f = document.getElementById("foot"); clear(f);
+    f.appendChild(document.createTextNode("Made by " + (D.meta.tool || "git-lanes") + " from git " + (D.meta.git || "") + ". Dates are shown as git recorded them. "));
+    if (D.remote_updates && D.remote_updates.length) f.appendChild(document.createTextNode("Upstream updates come from this clone's reflog and only list what it saw."));
+  }
+
+  // ---------------------------------------------------------------- filtering
+  function visibleLanes() { return D.lanes.filter(function (l) { return !state.hidden[l.id]; }); }
+  function matches(c, q) {
+    if (!q) return true;
+    if (c.sha.indexOf(q) === 0) return true;
+    var hay = [c.subject, c.author, c.label, c.note, c.flag, c.body].concat(c.tags);
+    c.tags.forEach(function (n) { var t = own(D.tagByName, n); if (t) hay.push(t.label, t.flag, t.note, t.subject); });
+    if (hay.join("\n").toLowerCase().indexOf(q) >= 0) return true;
+    var keys = Object.keys(c.lanes);
+    for (var j = 0; j < keys.length; j++) {
+      if (keys[j].toLowerCase().indexOf(q) >= 0) return true;
+      var ps = c.lanes[keys[j]].paths;
+      for (var i = 0; i < ps.length; i++) {
+        var text = [ps[i].p, ps[i].from, ps[i].to].join("\n").toLowerCase();
+        if (text.indexOf(q) >= 0) return true;
+      }
+    }
+    return false;
+  }
+  function filtersActive() { return !!(state.q.trim() || state.tagged || state.local || state.merges); }
+  function filteredCommits() {
+    var vis = dict(); visibleLanes().forEach(function (l) { vis[l.id] = true; });
+    var anyHidden = D.lanes.some(function (l) { return state.hidden[l.id]; });
+    var q = state.q.trim().toLowerCase();
+    return D.commits.filter(function (c) {
+      if (state.tagged && !c.tags.length) return false;
+      if (state.local && c.on_upstream !== false) return false;
+      if (state.merges && c.merge) return false;
+      if (anyHidden) {
+        var ks = Object.keys(c.lanes);
+        if (ks.length && !ks.some(function (k) { return vis[k]; })) return false;
+        if (!ks.length && !c.tags.length) return false;
+      }
+      return matches(c, q);
+    });
+  }
+
+  // ---------------------------------------------------------------- views
+  function route() {
+    var h = (location.hash || "").replace("#", "");
+    state.view = ["timeline", "lanes", "tags"].indexOf(h) >= 0 ? h : "timeline";
+    document.querySelectorAll(".tabs a").forEach(function (a) {
+      if (a.getAttribute("data-view") === state.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    render();
+  }
+  function render() {
+    ["timeline", "lanes", "tags"].forEach(function (v) { document.getElementById("view-" + v).hidden = v !== state.view; });
+    if (state.view === "timeline") renderTimeline();
+    else if (state.view === "lanes") renderLanes();
+    else renderTags();
+  }
+
+  function renderTimeline() {
+    var box = document.getElementById("view-timeline"); clear(box);
+    var lanes = visibleLanes();
+    var rows = filteredCommits();
+    if (!rows.length) { box.appendChild(el("p", { cls: "empty", text: "No commit matches these filters." })); return; }
+    var shown = rows.slice(0, state.limit);
+    // rails: where each lane starts and ends among all matching rows, so a lane that goes on
+    // past the last shown row keeps its line to the bottom
+    var span = dict();
+    rows.forEach(function (c, i) { Object.keys(c.lanes).forEach(function (k) { if (!span[k]) span[k] = [i, i]; else span[k][1] = i; }); });
+    var railsW = "calc(" + Math.max(1, lanes.length) + " * var(--rail-w) + 16px)";
+    var grid = el("div", { cls: "tl", role: "table", "aria-label": "Commits by lane", style: { "--rails": railsW } });
+    var head = el("div", { cls: "tl-head", role: "row" });
+    var hr = el("div", { cls: "rails" });
+    lanes.forEach(function (l) { hr.appendChild(el("div", { cls: "rail-label", title: l.title, style: { "--lc": lc(l.id) }, text: l.title })); });
+    head.appendChild(hr);
+    head.appendChild(el("div", { cls: "h-when", text: "Date" }));
+    head.appendChild(el("div", { cls: "h-sha", text: "Commit" }));
+    head.appendChild(el("div", { text: "Message" }));
+    grid.appendChild(head);
+    var marks = upstreamMarks(shown);
+    shown.forEach(function (c, i) {
+      // a mark sits between rows i-1 and i, a detail between rows i and i+1
+      if (marks[c.sha]) marks[c.sha].forEach(function (m) {
+        grid.appendChild(el("div", { cls: "tl-mark-row", role: "row" }, [passRails(lanes, span, i - 0.5), m]));
+      });
+      grid.appendChild(row(c, i, lanes, span));
+      if (state.open[c.sha]) grid.appendChild(el("div", { cls: "detail-row", role: "row" }, [passRails(lanes, span, i + 0.5), detail(c)]));
+    });
+    var scroll = el("div", { cls: "tl-scroll" }, [grid]);
+    box.appendChild(scroll);
+    if (rows.length > shown.length) {
+      box.appendChild(el("div", { cls: "more-row" }, [el("button", { type: "button", text: "Show " + Math.min(PAGE, rows.length - shown.length) + " more of " + (rows.length - shown.length),
+        onclick: function () { keepScroll(function () { state.limit += PAGE; renderTimeline(); }); } })]));
+    } else {
+      box.appendChild(el("p", { cls: "empty", text: plural(rows.length, "commit") + " shown." }));
+    }
+  }
+
+  // rail cells for a full-width row: a lane's line passes when the lane has commits above and below
+  function passRails(lanes, span, pos) {
+    var rails = el("div", { cls: "rails", role: "cell" });
+    lanes.forEach(function (l) {
+      var s = span[l.id];
+      rails.appendChild(el("div", { cls: s && s[0] < pos && s[1] > pos ? "cell u d" : "cell", style: { "--lc": lc(l.id) } }));
+    });
+    return rails;
+  }
+
+  // re-render the timeline, keeping its scroll position
+  function keepScroll(fn) {
+    var sc = document.querySelector("#view-timeline .tl-scroll");
+    var left = sc ? sc.scrollLeft : 0, top = sc ? sc.scrollTop : 0;
+    fn();
+    sc = document.querySelector("#view-timeline .tl-scroll");
+    if (sc) { sc.scrollLeft = left; sc.scrollTop = top; }
+  }
+
+  function upstreamMarks(shown) {
+    var out = dict();
+    var up = D.meta.upstream;
+    if (!up) return out;
+    function mark(text, strong) {
+      return el("div", { cls: "tl-mark", role: "cell" }, [el("b", { text: strong }), el("span", { text: text })]);
+    }
+    var present = dict(); shown.forEach(function (c) { present[c.sha] = true; });
+    if (present[up.sha]) (out[up.sha] = out[up.sha] || []).push(mark("points here (as this clone last saw it)", up.ref));
+    var seen = dict();
+    (D.remote_updates || []).forEach(function (u) {
+      if (!present[u.sha] || u.sha === up.sha || seen[u.sha]) return;
+      seen[u.sha] = true;
+      (out[u.sha] = out[u.sha] || []).push(mark("was here after a " + u.kind + " on " + fmtDate(u.date) + " (local reflog)", u.ref));
+    });
+    return out;
+  }
+
+  function row(c, i, lanes, span) {
+    var r = el("div", { cls: "tl-row", role: "row", tabindex: "0", "data-sha": c.sha, "aria-expanded": state.open[c.sha] ? "true" : "false" });
+    var rails = el("div", { cls: "rails", role: "cell" });
+    lanes.forEach(function (l) {
+      var s = span[l.id], cls = "cell";
+      var slot = own(c.lanes, l.id);
+      var touched = !!slot;
+      if (s && i > s[0] && (touched ? true : i <= s[1])) cls += " u";
+      if (s && i < s[1] && (touched ? true : i >= s[0])) cls += " d";
+      var cell = el("div", { cls: cls, style: { "--lc": lc(l.id) } });
+      if (touched) {
+        var f = slot.files;
+        var size = f > 20 ? " l" : (f > 3 ? " m" : "");
+        cell.appendChild(el("i", { cls: "node" + size + (c.merge ? " merge" : "") + (c.flag === "dim" ? " dim" : ""), title: l.title + ": " + plural(f, "file") }));
+      }
+      rails.appendChild(cell);
+    });
+    r.appendChild(rails);
+    r.appendChild(el("div", { cls: "when mono", role: "cell", title: c.date, text: fmtDate(c.date) }));
+    r.appendChild(el("div", { cls: "sha mono", role: "cell", text: c.short }));
+    var what = el("div", { cls: "what", role: "cell" });
+    if (c.label) what.appendChild(el("span", { cls: "badge label", text: c.label }));
+    what.appendChild(el("span", { cls: "subj" + (c.flag === "dim" ? " dim" : ""), text: c.subject || "(no message)" }));
+    c.tags.forEach(function (n) { what.appendChild(tagPill(D.tagByName[n] || { name: n, lanes: [] })); });
+    if (c.merge) what.appendChild(el("span", { cls: "badge merge", text: "merge" }));
+    if (c.on_upstream === false) what.appendChild(el("span", { cls: "badge local", text: "not on " + D.meta.upstream.ref }));
+    if (c.boundary) what.appendChild(el("span", { cls: "badge flag", title: "This clone is shallow: older history is missing, so this commit lists every file it holds as added.", text: "history cut here" }));
+    if (c.flag && c.flag !== "dim") what.appendChild(el("span", { cls: "badge flag", text: c.flag }));
+    r.appendChild(what);
+    function toggle() {
+      // re-render, then put the scroll position and keyboard focus back where they were
+      keepScroll(function () { state.open[c.sha] = !state.open[c.sha]; renderTimeline(); });
+      var again = document.querySelector('#view-timeline .tl-row[data-sha="' + c.sha + '"]');
+      if (again) { try { again.focus({ preventScroll: true }); } catch (e) { again.focus(); } }
+    }
+    r.addEventListener("click", function (ev) { if (ev.target.closest("button")) return; toggle(); });
+    r.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
+    return r;
+  }
+
+  function tagPill(t) {
+    var first = (t.lanes || [])[0];
+    var repo = !first || first === "(repo)";
+    var title = t.name + (t.subject ? " - " + t.subject : "") + "\nLane: " + ((t.lanes || []).join(", ") || "-") + (t.lane_source ? " (" + sourceText(t.lane_source) + ")" : "") +
+      (t.label ? "\nLabel: " + t.label : "") + (t.flag ? "\nFlag: " + t.flag : "");
+    return el("span", { cls: "tag" + (repo ? " repo" : ""), title: title, style: repo ? null : { "--lc": lc(first) } }, ["⚑ ", t.name]);
+  }
+  function sourceText(s) {
+    return { notes: "from notes", rule: "from a tag rule", name: "from the tag name", commit: "lanes of its commit", none: "repository-wide" }[s] || s;
+  }
+
+  function detail(c) {
+    var d = el("div", { cls: "detail", role: "cell" });
+    var kv = el("dl", { cls: "kv" });
+    function add(k, v) { if (v == null || v === "") return; kv.appendChild(el("dt", { text: k })); kv.appendChild(v instanceof Node ? el("dd", null, [v]) : el("dd", { text: String(v) })); }
+    var shaSpan = el("span", { cls: "mono", text: c.sha });
+    var cp = el("button", { cls: "copy", type: "button", text: "Copy" }); cp.addEventListener("click", function () { copyText(cp, c.sha); });
+    add("Commit", el("span", null, [shaSpan, cp]));
+    add("Author", c.author + (c.email ? " <" + c.email + ">" : ""));
+    add("Authored", c.date);
+    if (c.committed && c.committed !== c.date) add("Committed", c.committed);
+    if (c.parents && c.parents.length) add(c.parents.length > 1 ? "Parents" : "Parent", c.parents.map(function (p) { return p.slice(0, 7); }).join("  ") + (c.merge ? "  (files are the change against the first parent)" : ""));
+    if (c.on_upstream != null) add("Upstream", c.on_upstream ? "on " + D.meta.upstream.ref : "only in this clone");
+    if (c.label) add("Label", c.label);
+    if (c.note) add("Note", c.note);
+    c.tags.forEach(function (n) {
+      var t = D.tagByName[n] || {};
+      add("Tag " + n, [t.label ? "[" + t.label + "]" : "", t.subject || (t.annotated ? "" : "lightweight tag"),
+        t.flag ? "flag: " + t.flag : "", t.note || ""].filter(Boolean).join(" | "));
+    });
+    d.appendChild(kv);
+    if (c.body) d.appendChild(el("pre", { cls: "mono", style: { "white-space": "pre-wrap", margin: "0" }, text: c.body }));
+    var files = el("div", { cls: "files" });
+    Object.keys(c.lanes).forEach(function (k) {
+      var slot = c.lanes[k], l = D.laneIndex[k] || { title: k };
+      var sec = el("section", { style: { "--lc": lc(k) } }, [el("h4", null, [el("span", { cls: "sw" }), l.title + " · " + plural(slot.files, "file")])]);
+      var ul = el("ul");
+      slot.paths.forEach(function (p) {
+        var txt = p.p + (p.from ? "  ← " + p.from : "") + (p.to ? "  → " + p.to : "");
+        ul.appendChild(el("li", null, [el("span", { cls: "st-" + p.s, text: p.s }), el("span", { text: txt })]));
+      });
+      if (slot.more) ul.appendChild(el("li", null, [el("span", { text: "" }), el("span", { text: "+ " + slot.more + " more not listed" })]));
+      sec.appendChild(ul);
+      files.appendChild(sec);
+    });
+    if (!Object.keys(c.lanes).length) files.appendChild(el("p", { cls: "empty", text: "No file changes in any lane (empty commit, or a merge with no change against its first parent)." }));
+    d.appendChild(files);
+    return d;
+  }
+
+  function renderLanes() {
+    var box = document.getElementById("view-lanes"); clear(box);
+    var lanes = visibleLanes();
+    if (!lanes.length) { box.appendChild(el("p", { cls: "empty", text: "All lanes are hidden. Use All lanes to show them." })); return; }
+    // the time axis spans the whole history, so the strips stay comparable while filtering
+    var first = null, last = null;
+    D.commits.forEach(function (c) {
+      var t = epoch(c.date); if (!t) return;
+      if (!first || t < first.t) first = { t: t, d: c.date };
+      if (!last || t > last.t) last = { t: t, d: c.date };
+    });
+    var axis = { t0: first ? first.t : 0, t1: last ? last.t : 0, d0: first ? day(first.d) : "", d1: last ? day(last.d) : "" };
+    var active = filtersActive();
+    var rows = active ? filteredCommits() : D.commits;
+    var cards = el("div", { cls: "cards" });
+    var shownCards = 0;
+    lanes.forEach(function (l) {
+      var hits = active ? rows.filter(function (c) { return own(c.lanes, l.id); }) : null;
+      if (active && !hits.length) return;
+      shownCards++;
+      var card = el("article", { cls: "card", style: { "--lc": lc(l.id) } });
+      card.appendChild(el("h3", { text: l.title }));
+      if (l.paths && l.paths.length && !(l.paths.length === 1 && l.paths[0] === l.title + "/")) card.appendChild(el("div", { cls: "path", text: l.paths.join("  ") }));
+      else if (l.id !== l.title) card.appendChild(el("div", { cls: "path", text: l.id }));
+      if (l.description) card.appendChild(el("div", { cls: "last", text: l.description }));
+      card.appendChild(el("div", { cls: "nums" }, active ? [
+        el("span", null, [el("b", { text: String(hits.length) }), " of " + plural(l.commits, "commit") + " match"])] : [
+        el("span", null, [el("b", { text: String(l.commits) }), l.commits === 1 ? " commit" : " commits"]),
+        el("span", null, [el("b", { text: String(l.files) }), l.files === 1 ? " file change" : " file changes"])]));
+      card.appendChild(spark(l.id, rows, axis));
+      card.appendChild(el("div", { cls: "last", text: "Active " + day(l.first) + " to " + day(l.last) }));
+      if (l.latest_tag) card.appendChild(el("div", null, [tagPill(D.tagByName[l.latest_tag] || { name: l.latest_tag, lanes: [l.id] })]));
+      if (l.last_subject) card.appendChild(el("div", { cls: "last", text: "Last: " + l.last_subject + " (" + (l.last_sha || "").slice(0, 7) + ")" }));
+      cards.appendChild(card);
+    });
+    if (!shownCards) { box.appendChild(el("p", { cls: "empty", text: "No lane has a commit that matches these filters." })); return; }
+    box.appendChild(cards);
+  }
+
+  // commits per bucket on one shared time axis, so lanes compare at a glance
+  function spark(id, rows, axis) {
+    var W = 280, H = 44, N = 40, pad = 2;
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class", "spark"); svg.setAttribute("role", "img");
+    var buckets = new Array(N).fill(0);
+    var range = Math.max(1, axis.t1 - axis.t0);
+    rows.forEach(function (c) {
+      if (!own(c.lanes, id)) return;
+      var t = epoch(c.date); if (!t) return;
+      var b = Math.max(0, Math.min(N - 1, Math.floor((t - axis.t0) / range * N)));
+      buckets[b]++;
+    });
+    var max = Math.max.apply(null, buckets) || 1;
+    svg.setAttribute("aria-label", "Commits over time, busiest period " + max);
+    var bw = (W - pad * 2) / N, base = H - 12;
+    buckets.forEach(function (v, i) {
+      if (!v) return;
+      var h = Math.max(2, (v / max) * (base - 2));
+      var r = document.createElementNS(ns, "rect");
+      r.setAttribute("x", (pad + i * bw + 0.5).toFixed(1)); r.setAttribute("y", (base - h).toFixed(1));
+      r.setAttribute("width", Math.max(1, bw - 1).toFixed(1)); r.setAttribute("height", h.toFixed(1)); r.setAttribute("class", "bar");
+      svg.appendChild(r);
+    });
+    var ln = document.createElementNS(ns, "line");
+    ln.setAttribute("x1", pad); ln.setAttribute("x2", W - pad); ln.setAttribute("y1", base + 0.5); ln.setAttribute("y2", base + 0.5); ln.setAttribute("class", "base");
+    svg.appendChild(ln);
+    // axis labels are the first and last commit dates as git recorded them (same as the card text)
+    [[pad, "start", axis.d0], [W - pad, "end", axis.d1]].forEach(function (p) {
+      var tx = document.createElementNS(ns, "text");
+      tx.setAttribute("x", p[0]); tx.setAttribute("y", H - 1); tx.setAttribute("text-anchor", p[1]);
+      tx.textContent = p[2];
+      svg.appendChild(tx);
+    });
+    return svg;
+  }
+
+  function renderTags() {
+    var box = document.getElementById("view-tags"); clear(box);
+    var q = state.q.trim().toLowerCase();
+    var vis = dict(); visibleLanes().forEach(function (l) { vis[l.id] = true; });
+    var anyHidden = D.lanes.some(function (l) { return state.hidden[l.id]; });
+    var rows = D.tags.filter(function (t) {
+      if (anyHidden && !t.lanes.some(function (k) { return vis[k] || k === "(repo)"; })) return false;
+      if (state.local && t.on_upstream !== false) return false;
+      if (!q) return true;
+      return [t.name, t.subject, t.note, t.label, t.flag, t.sha].concat(t.lanes).join("\n").toLowerCase().indexOf(q) >= 0;
+    });
+    if (!rows.length) { box.appendChild(el("p", { cls: "empty", text: D.tags.length ? "No tag matches these filters." : "This repository has no tags." })); return; }
+    var tb = el("tbody");
+    rows.forEach(function (t) {
+      var lanes = el("div", { cls: "lane-dots" });
+      t.lanes.forEach(function (k) {
+        var l = D.laneIndex[k];
+        lanes.appendChild(el("span", { cls: "lane-dot", style: { "--lc": k === "(repo)" ? "var(--fg)" : lc(k) }, text: l ? l.title : (k === "(repo)" ? "whole repository" : k) }));
+      });
+      var c = D.bySha[t.sha];
+      var up = t.on_upstream === false ? el("span", { cls: "badge local", text: "local" }) : (t.on_upstream ? "on " + D.meta.upstream.ref : (t.in_range ? "" : "outside the range read"));
+      tb.appendChild(el("tr", null, [
+        el("td", null, [tagPill(t), t.label ? el("span", { cls: "badge label", text: t.label }) : null,
+          t.flag ? el("span", { cls: "badge flag", text: t.flag }) : null]),
+        el("td", null, [lanes, el("div", { cls: "src", text: sourceText(t.lane_source) })]),
+        el("td", { cls: "num mono", text: fmtDate(t.date) }),
+        el("td", { cls: "num mono", text: t.short }),
+        el("td", null, [t.subject || (t.annotated ? "" : (c ? c.subject : "")), t.note ? el("div", { cls: "src", text: t.note }) : null]),
+        el("td", null, [up])]));
+    });
+    var head = el("tr", null, ["Tag", "Lanes", "Date", "Commit", "Message", "Upstream"].map(function (h) { return el("th", { scope: "col", text: h }); }));
+    box.appendChild(el("div", { cls: "tbl-scroll" }, [el("table", { cls: "tags" }, [el("thead", null, [head]), tb])]));
+  }
+
+  // ---------------------------------------------------------------- controls
+  var qBox = document.getElementById("q");
+  var qTimer = null;
+  qBox.addEventListener("input", function () { clearTimeout(qTimer); qTimer = setTimeout(function () { state.q = qBox.value; state.limit = PAGE; render(); }, 120); });
+  [["f-tagged", "tagged"], ["f-local", "local"], ["f-merges", "merges"]].forEach(function (p) {
+    document.getElementById(p[0]).addEventListener("change", function (ev) { state[p[1]] = ev.target.checked; state.limit = PAGE; render(); });
+  });
+  document.getElementById("lanes-all").addEventListener("click", function () { state.hidden = dict(); saveHidden(); laneFilter(); render(); });
+  document.getElementById("lanes-none").addEventListener("click", function () { D.lanes.forEach(function (l) { state.hidden[l.id] = true; }); saveHidden(); laneFilter(); render(); });
+  window.addEventListener("hashchange", route);
+
+  // ---------------------------------------------------------------- boot
+  var raw = document.getElementById("git-lanes-data").textContent.trim();
+  var placeholder = "__GIT_LANES" + "_DATA__"; // split so the build step does not replace it
+  if (raw && raw !== placeholder) {
+    try { start(JSON.parse(raw)); } catch (e) { fail("The data in this page could not be read: " + e.message); }
+  } else {
+    fetch("git-lanes.json").then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(start, function (e) { fail("git-lanes.json could not be loaded (" + e.message + "). Open the page through a web server, or rebuild it without --external-data."); });
+  }
+})();
+</script>
+</body>
+</html>
