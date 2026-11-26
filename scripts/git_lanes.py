@@ -416,7 +416,7 @@ def find_default(repo: Path, names: Iterable[str], warnings: List[str]) -> Optio
 def whole_number(value: object, name: str, minimum: int) -> int:
     """An integer from the CLI or a config: a JSON integer or a string of digits, nothing looser."""
     ok = (isinstance(value, int) and not isinstance(value, bool)) or (
-        isinstance(value, str) and value.strip().lstrip("-").isdigit())
+        isinstance(value, str) and re.fullmatch(r"\s*-?[0-9]+\s*", value) is not None)
     if not ok or int(value) < minimum:
         raise SystemExit("{} must be a whole number of at least {}, not {!r}".format(name, minimum, value))
     return int(value)
@@ -540,6 +540,14 @@ def build(repo: Path, opts: argparse.Namespace) -> dict:
                                 (key in ("lanes", "tags") and not all(isinstance(r, dict) for r in val))):
             raise SystemExit("config '{}' must be a list{}".format(
                 key, " of objects" if key in ("lanes", "tags") else " of strings"))
+        if key in ("ignore", "expand") and val and not all(isinstance(e, str) for e in val):
+            raise SystemExit("config '{}' must be a list of strings".format(key))
+    for r in cfg.get("lanes") or []:
+        p = r.get("paths")
+        if p is not None and not isinstance(p, str) and not (
+                isinstance(p, list) and all(isinstance(e, str) for e in p)):
+            raise SystemExit("config lane {!r}: 'paths' must be a string or a list of strings".format(
+                r.get("name") or r.get("id")))
 
     # lane rules: the CLI wins over the config
     lanes_opt = opts.lanes or cfg.get("lanes_mode") or ("rules" if cfg.get("lanes") else "auto")
@@ -868,7 +876,8 @@ def build(repo: Path, opts: argparse.Namespace) -> dict:
     meta["commit_count"] = len(commits)
     meta["truncated"] = truncated
     meta["shallow"] = shallow
-    # the oldest root commit of HEAD: a stable id for the repository (the viewer keys saved settings on it)
+    # a root commit of HEAD (the smallest sha when there are several): a stable id for the repository;
+    # the viewer keys saved settings on it
     roots = (try_git(repo, ["rev-list", "--max-parents=0", "HEAD", "--"]) or "").split()
     meta["root"] = sorted(roots)[0] if roots else None
     meta["since"] = since

@@ -500,10 +500,16 @@ class OptionCase(unittest.TestCase):
         cfg = self.tmp / "maxc.json"
         for bad in ({"max_commits": "abc"}, {"max_commits": -3}, {"max_commits": 0}, {"max_commits": 2.5},
                     {"max_commits": True}, {"max_files": "x"}, {"depth": 1.5}, {"lanes": "abc"},
-                    {"lanes": ["a"]}, {"tags": "x"}):
+                    {"lanes": ["a"]}, {"tags": "x"}, {"max_commits": "²"}, {"max_commits": "--5"},
+                    {"ignore": [1]}, {"expand": [1]}, {"lanes": [{"name": "x", "paths": 5}]},
+                    {"lanes": [{"name": "x", "paths": ["a/", 3]}]}):
             cfg.write_text(json.dumps(bad), encoding="utf-8")
             with self.assertRaises(SystemExit, msg=bad):
                 build(self.repo, "--config", str(cfg))
+        cfg.write_text(json.dumps({"max_commits": " 3 "}), encoding="utf-8")
+        self.assertEqual(len(build(self.repo, "--config", str(cfg))["commits"]), 3)
+        cfg.write_text(json.dumps({"ignore": "docs/"}), encoding="utf-8")
+        self.assertNotIn("docs", [lane["id"] for lane in build(self.repo, "--config", str(cfg))["lanes"]])
 
     def test_symlinked_side_files_stay_inside(self):
         repo = self.clone("untrusted-link")

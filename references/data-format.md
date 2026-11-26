@@ -15,7 +15,7 @@
     "expand": [str]?,                    # only when --expand / "expand" was used
     "commit_count": int, "truncated": bool, "since": str|null, "first_parent": bool,
     "shallow": bool,                     # a shallow clone: history stops at boundary commits
-    "root": str|null,                    # oldest root commit of HEAD, a stable id for the repository
+    "root": str|null,                    # a root commit of HEAD (smallest sha if several): a stable repository id
     "config": str|null, "notes": str|null       # file names only
   },
   "lanes": [{
