@@ -1,0 +1,13 @@
+{
+  "description": "Which part of the product changed when, and which release it went into.",
+  "lanes": {
+    "web": { "description": "Customer-facing web app", "color": "#2563eb" },
+    "api": { "description": "Public REST API" }
+  },
+  "commits": {
+    "0000000": { "label": "example", "note": "replace with a real sha prefix" }
+  },
+  "tags": {
+    "v1.0.0": { "note": "first public release", "flag": "final" }
+  }
+}

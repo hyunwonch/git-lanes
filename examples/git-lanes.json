@@ -1,0 +1,14 @@
+{
+  "title": "Example monorepo",
+  "lanes": [
+    { "name": "web", "title": "Web app", "paths": ["apps/web/**", "e2e/web/**"], "aliases": ["frontend"] },
+    { "name": "api", "title": "API service", "paths": ["services/api/", "proto/"] },
+    { "name": "docs", "paths": ["docs/", "**/*.md"] }
+  ],
+  "fallback": "other",
+  "ignore": ["**/package-lock.json", "build/**"],
+  "tags": [
+    { "pattern": "^(?P<lane>[a-z]+)/v\\d" },
+    { "pattern": "^v\\d", "lane": "(repo)" }
+  ]
+}
