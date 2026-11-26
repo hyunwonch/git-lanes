@@ -1,0 +1,28 @@
+{
+  "description": "A demo of git-lanes (github.com/hyunwonch/git-lanes) on a synthetic monorepo: a web app, an API, a shared UI package, docs and infrastructure. Click a row to see its files per lane.",
+  "lanes": {
+    "apps/web": {
+      "title": "Web app",
+      "description": "Customer-facing storefront"
+    },
+    "services/api": {
+      "title": "API",
+      "description": "Orders and payments"
+    },
+    "packages/ui": {
+      "title": "UI kit"
+    },
+    "docs": {
+      "title": "Docs"
+    },
+    "infra": {
+      "title": "Infra"
+    }
+  },
+  "tags": {
+    "v2024.03": {
+      "note": "Release train: refunds shipped",
+      "flag": "final"
+    }
+  }
+}

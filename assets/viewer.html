@@ -640,9 +640,9 @@ footer .wrap { padding-block: 0 32px; }
       else if (l.id !== l.title) card.appendChild(el("div", { cls: "path", text: l.id }));
       if (l.description) card.appendChild(el("div", { cls: "last", text: l.description }));
       card.appendChild(el("div", { cls: "nums" }, active ? [
-        el("span", null, [el("b", { text: String(hits.length) }), " of " + l.commits + " commits match"])] : [
-        el("span", null, [el("b", { text: String(l.commits) }), " commits"]),
-        el("span", null, [el("b", { text: String(l.files) }), " file changes"])]));
+        el("span", null, [el("b", { text: String(hits.length) }), " of " + plural(l.commits, "commit") + " match"])] : [
+        el("span", null, [el("b", { text: String(l.commits) }), l.commits === 1 ? " commit" : " commits"]),
+        el("span", null, [el("b", { text: String(l.files) }), l.files === 1 ? " file change" : " file changes"])]));
       card.appendChild(spark(l.id, rows, axis));
       card.appendChild(el("div", { cls: "last", text: "Active " + day(l.first) + " to " + day(l.last) }));
       if (l.latest_tag) card.appendChild(el("div", null, [tagPill(D.tagByName[l.latest_tag] || { name: l.latest_tag, lanes: [l.id] })]));

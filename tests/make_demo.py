@@ -3,10 +3,11 @@
 
 Usage: python3 make_demo.py <empty-folder>
 Creates <folder>/origin.git and <folder>/shop (a web app, an API, a shared UI package, docs, infra),
-about 90 commits over five months, per-package tags, a merged feature branch and a few unpushed commits.
+about 80 commits over three months, per-package tags, a merged feature branch and a few unpushed commits.
 """
 
 import random
+from datetime import datetime, timedelta
 import sys
 from pathlib import Path
 
@@ -18,6 +19,13 @@ PARTS = {
     "packages/ui": ["src/Button.tsx", "src/Modal.tsx", "src/theme.ts", "package.json"],
     "docs": ["guide/setup.md", "guide/deploy.md", "api/orders.md"],
     "infra": ["terraform/main.tf", "k8s/api.yaml", "k8s/web.yaml"],
+}
+AUTHORS = {
+    "apps/web": ["Mina Park", "Leo Garcia"],
+    "services/api": ["Sam Okafor", "Ines Duarte"],
+    "packages/ui": ["Mina Park"],
+    "docs": ["Ines Duarte", "Leo Garcia"],
+    "infra": ["Sam Okafor"],
 }
 VERBS = {
     "apps/web": ["Fix cart total rounding", "Add promo code field", "Lazy-load product images", "Show order history",
@@ -32,6 +40,14 @@ VERBS = {
 
 def build(base):
     rnd = random.Random(7)
+    clock = [datetime(2024, 1, 8, 9, 30)]
+
+    def tick(days):
+        """The next commit time: some days later in working hours, always after the last one."""
+        t = (clock[0] + timedelta(days=days)).replace(hour=rnd.randint(9, 17), minute=rnd.randint(0, 59))
+        clock[0] = max(t, clock[0] + timedelta(minutes=rnd.randint(15, 90)))
+        return clock[0].strftime("%Y-%m-%d %H:%M:00 -0500")
+
     base = Path(base)
     base.mkdir(parents=True, exist_ok=True)
     origin, repo = base / "origin.git", base / "shop"
@@ -57,9 +73,8 @@ def build(base):
                 for f in rnd.sample(PARTS[p], k=rnd.randint(1, 2)):
                     write(repo, p + "/" + f, "change {}\n".format(n))
             git(repo, "add", "-A")
-            day = 1 + (week * 7 + rnd.randint(0, 4))
-            date = "2024-{:02d}-{:02d} {:02d}:{:02d}:00 -0500".format(1 + day // 28, 1 + day % 28, rnd.randint(9, 18), rnd.randint(0, 59))
-            git(repo, "commit", "-q", "-m", rnd.choice(VERBS[part]), date=date)
+            date = tick(rnd.choice([1, 1, 1, 2]))
+            git(repo, "commit", "-q", "-m", rnd.choice(VERBS[part]), date=date, author=rnd.choice(AUTHORS[part]))
             if part in versions and rnd.random() < 0.18:
                 v = versions[part]
                 v[1] += 1
@@ -71,12 +86,13 @@ def build(base):
             for i, (p, f) in enumerate([("services/api", "src/refunds.go"), ("apps/web", "src/pages/refund.tsx"), ("docs", "api/refunds.md")]):
                 write(repo, p + "/" + f, "refunds\n")
                 git(repo, "add", "-A")
-                git(repo, "commit", "-q", "-m", "Refunds: {}".format(f.rsplit("/", 1)[-1]), date="2024-03-2{} 11:00:00 -0500".format(i + 1))
+                git(repo, "commit", "-q", "-m", "Refunds: {}".format(f.rsplit("/", 1)[-1]), date=tick(1),
+                    author="Sam Okafor")
             git(repo, "checkout", "-q", "main")
-            git(repo, "merge", "-q", "--no-ff", "feature/refunds", "-m", "Merge branch 'feature/refunds'", date="2024-03-25 16:00:00 -0500")
-            git(repo, "tag", "-a", "v2024.03", "-m", "March release train", date="2024-03-25 16:05:00 -0500")
+            git(repo, "merge", "-q", "--no-ff", "feature/refunds", "-m", "Merge branch 'feature/refunds'", date=tick(1))
+            git(repo, "tag", "-a", "v2024.03", "-m", "March release train", date=tick(0))
         if week == 18:
-            git(repo, "push", "-q", "origin", "main")
+            git(repo, "push", "-q", "origin", "main", date=date)
             git(repo, "branch", "--set-upstream-to=origin/main", "main")
     return repo
 

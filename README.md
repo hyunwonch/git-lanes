@@ -1,29 +1,33 @@
 # git-lanes
 
-See the history of one git repository as **lanes**: one lane per folder or folder group, so you can tell which commits touched which project, which tags belong to which project, and what is not pushed yet.
+**See which commits and tags belong to which part of a repository.** git-lanes turns the history of one git repository into lanes, one per folder or package, so a monorepo's `git log` stops being one mixed list. It also shows which tag belongs to which project and what is not pushed yet.
 
-It is a single Python script (standard library only) that reads git and writes a self-contained HTML page plus JSON. It is also a [Claude](https://claude.ai) skill: drop the folder into your skills directory and ask Claude for "a commit map of this repo".
+[**Live demo**](https://hyunwonch.github.io/git-lanes/) · [Quick start](#quick-start) · [Use with Claude](#use-with-claude) · [Config](references/config.md)
 
-```text
- web  api  docs │ date              commit   message
-  ●              │ 2024-03-08 10:00  98810df  Fix login redirect   ⚑ web/v1.4.0   not on origin/main
-  │    ◆         │ 2024-03-07 10:00  24b2a00  Merge feature        merge
-  │    │    ●    │ 2024-03-06 10:00  9cdef28  Document the API     ⚑ v3.0
-  ●    ●         │ 2024-03-04 10:00  a73aea2  Move shared types    ⚑ api@2.0
+![Timeline of a demo monorepo: one rail per package, tags as flags, commits not on origin/main marked, and one commit opened to show its files per lane](docs/images/timeline.png)
+
+| Lanes: activity of each package on one time axis | Tags: the lane of every tag, and whether it is pushed |
+|---|---|
+| ![Lanes view: one card per package with commit counts, an activity strip and the latest tag](docs/images/lanes.png) | ![Tags view in the dark theme](docs/images/tags-dark.png) |
+
+## Quick start
+
+```bash
+git clone https://github.com/hyunwonch/git-lanes.git
+python3 git-lanes/scripts/git_lanes.py --repo /path/to/your/repo --out lanes-out
 ```
+
+Open `lanes-out/index.html`. That is all: one Python file using only the standard library, and a page that works offline and makes no network requests. Needs Python 3.8+ and git 2.20+.
 
 ## Why
 
 Monorepos, hardware repositories with several chips, research repositories with several papers: one `git log` mixes everything. Tags such as `web/v1.4.0`, `api@2.0` or `board_v3` name a project, but nothing shows the projects side by side. git-lanes does, and it keeps what only people know (labels such as "final" or "abandoned", lane titles, notes) in a side file so every rebuild keeps them.
 
-## Use it
+## More ways to run it
 
 ```bash
-python3 scripts/git_lanes.py --repo /path/to/repo --check            # show the lanes it would use
-python3 scripts/git_lanes.py --repo /path/to/repo --out lanes-out     # write lanes-out/index.html and git-lanes.json
+python3 scripts/git_lanes.py --repo /path/to/repo --check            # show the lanes it would use, write nothing
 ```
-
-Open `lanes-out/index.html`. The page works offline and makes no network requests.
 
 Common variations:
 
@@ -35,8 +39,6 @@ python3 scripts/git_lanes.py --since 2024-01-01 --max-commits 3000  # big reposi
 python3 scripts/git_lanes.py --format html,json,split              # also flat rows for spreadsheets
 python3 scripts/git_lanes.py --artifact                            # page without its html/body wrapper, for hosts that add one
 ```
-
-Requirements: Python 3.8 or newer and git 2.20 or newer. Nothing to install.
 
 ## What you get
 
@@ -91,7 +93,10 @@ Copy this folder to `~/.claude/skills/git-lanes` (Claude Code) or upload it as a
 ```bash
 python3 -m unittest discover -s tests -v     # builds synthetic repositories and checks every case
 python3 tests/make_fixture.py /tmp/fixture   # the small test repository, to try the page by hand
-python3 tests/make_demo.py /tmp/demo         # a larger demo monorepo (about 90 commits)
+python3 tests/make_demo.py /tmp/demo         # the synthetic monorepo behind the live demo (about 80 commits)
+python3 scripts/git_lanes.py --repo /tmp/demo/shop --expand apps,services,packages \
+        --notes examples/demo-notes.json --title "git-lanes demo: a synthetic shop monorepo" \
+        --out /tmp/demo/site   # the live demo page
 ```
 
 The viewer test runs only when Node.js is installed; it executes the page script against a small DOM stand-in, so no browser is needed.

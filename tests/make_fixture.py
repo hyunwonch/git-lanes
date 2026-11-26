@@ -15,13 +15,16 @@ from pathlib import Path
 EVIL = "</script><script>alert(1)</script> fix & <b>bold</b>"
 
 
-def git(cwd, *args, date=None, cdate=None):
+def git(cwd, *args, date=None, cdate=None, author=None):
     env = dict(os.environ)
     env.update({
         "GIT_AUTHOR_NAME": "Ada Example", "GIT_AUTHOR_EMAIL": "ada@example.invalid",
         "GIT_COMMITTER_NAME": "Ada Example", "GIT_COMMITTER_EMAIL": "ada@example.invalid",
         "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(cwd), "LC_ALL": "C",
     })
+    if author:
+        env["GIT_AUTHOR_NAME"] = author
+        env["GIT_AUTHOR_EMAIL"] = author.split()[0].lower() + "@example.invalid"
     if date:
         env["GIT_AUTHOR_DATE"] = date
         env["GIT_COMMITTER_DATE"] = cdate or date
@@ -34,7 +37,8 @@ def git(cwd, *args, date=None, cdate=None):
 def write(root, rel, text):
     p = Path(root) / rel
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
+    with open(str(p), "w", encoding="utf-8", newline="\n") as fh:  # LF on every OS, so commit ids match
+        fh.write(text)
 
 
 def build(base):
